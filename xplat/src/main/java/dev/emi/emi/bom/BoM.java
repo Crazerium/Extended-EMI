@@ -123,11 +123,7 @@ public class BoM {
 		}
 		JsonObject addedTags = JsonHelper.getObject(object, "tags", new JsonObject());
 		for (String key : addedTags.keySet()) {
-			EmiIngredient tag = EmiIngredientSerializer.getDeserialized(new JsonPrimitive(key));
-			EmiIngredient stack = EmiIngredientSerializer.getDeserialized(addedTags.get(key));
-			if (!tag.isEmpty() && !stack.isEmpty() && stack.getEmiStacks().size() == 1 && tag.getEmiStacks().containsAll(stack.getEmiStacks())) {
-				addedRecipes.put(tag, new EmiResolutionRecipe(tag, stack.getEmiStacks().get(0)));
-			}
+			RecipeDefaults.putTag(addedRecipes, new JsonPrimitive(key), addedTags.get(key));
 		}
 	}
 

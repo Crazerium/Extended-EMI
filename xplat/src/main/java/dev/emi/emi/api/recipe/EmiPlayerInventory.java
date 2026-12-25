@@ -148,10 +148,17 @@ public class EmiPlayerInventory {
 	}
 
 	public List<Boolean> getCraftAvailability(EmiRecipe recipe) {
+		return getInputAvailability(recipe.getInputs());
+	}
+
+	// GTOLib overwrites getCraftAvailability(EmiRecipe) and canCraft(EmiRecipe, long)
+	// with exact inventory lookups. Keep EMI's tool-aware checks outside those entry points.
+	@ApiStatus.Internal
+	public List<Boolean> getInputAvailability(List<EmiIngredient> inputs) {
 		Object2LongMap<EmiStack> used = new Object2LongOpenHashMap<>();
 		Map<EmiStack, Long> reservedReusable = new IdentityHashMap<>();
-		List<Boolean> states = Lists.newArrayList();
-		for (EmiIngredient ingredient : recipe.getInputs()) {
+		List<Boolean> states = Lists.newArrayListWithCapacity(inputs.size());
+		for (EmiIngredient ingredient : inputs) {
 			if (ingredient == null || ingredient.isEmpty()) {
 				states.add(true);
 				continue;
@@ -162,13 +169,18 @@ public class EmiPlayerInventory {
 	}
 
 	public boolean canCraft(EmiRecipe recipe) {
-		return canCraft(recipe, 1);
+		return canCraftInputs(recipe.getInputs(), 1);
 	}
 
 	public boolean canCraft(EmiRecipe recipe, long amount) {
+		return canCraftInputs(recipe.getInputs(), amount);
+	}
+
+	@ApiStatus.Internal
+	public boolean canCraftInputs(List<EmiIngredient> inputs, long amount) {
 		Object2LongMap<EmiStack> used = new Object2LongOpenHashMap<>();
 		Map<EmiStack, Long> reservedReusable = new IdentityHashMap<>();
-		for (EmiIngredient ingredient : recipe.getInputs()) {
+		for (EmiIngredient ingredient : inputs) {
 			if (ingredient == null || ingredient.isEmpty()) {
 				continue;
 			}

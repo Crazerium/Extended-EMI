@@ -13,9 +13,13 @@ import dev.emi.emi.api.recipe.EmiRecipe;
 import dev.emi.emi.api.recipe.EmiRecipeManager;
 import dev.emi.emi.api.recipe.EmiResolutionRecipe;
 import dev.emi.emi.api.stack.EmiIngredient;
+import dev.emi.emi.api.stack.TagEmiIngredient;
 import dev.emi.emi.api.stack.serializer.EmiIngredientSerializer;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.tag.TagKey;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.JsonHelper;
 
 public class RecipeDefaults {
 	public final List<Identifier> added = Lists.newArrayList();
@@ -72,13 +76,29 @@ public class RecipeDefaults {
 			}
 		}
 		for (Tag t : tags) {
-			EmiIngredient tag = EmiIngredientSerializer.getDeserialized(t.tag);
-			EmiIngredient stack = EmiIngredientSerializer.getDeserialized(t.stack);
-			if (!tag.isEmpty() && !stack.isEmpty() && stack.getEmiStacks().size() == 1 && tag.getEmiStacks().containsAll(stack.getEmiStacks())) {
-				map.put(tag, new EmiResolutionRecipe(tag, stack.getEmiStacks().get(0)));
-			}
+			putTag(map, t.tag, t.stack);
 		}
 		return map;
+	}
+
+	public static void putTag(Map<EmiIngredient, EmiRecipe> recipes, JsonElement key, JsonElement value) {
+		EmiIngredient tag = EmiIngredientSerializer.getDeserialized(key);
+		if (!tag.isEmpty() && JsonHelper.isString(key) && key.getAsString().startsWith("#item:")) {
+			// The normal ingredient factory groups items by content. For a saved preference the
+			// original key matters, even when two tags have identical members or just one item.
+			Identifier id = Identifier.tryParse(key.getAsString().substring("#item:".length()));
+			if (id == null) {
+				return;
+			}
+			var raw = TagKey.of(RegistryKeys.ITEM, id);
+			if (!(tag instanceof TagEmiIngredient named && named.key.equals(raw))) {
+				tag = new TagEmiIngredient(raw, tag.getEmiStacks(), 1);
+			}
+		}
+		EmiIngredient stack = EmiIngredientSerializer.getDeserialized(value);
+		if (!tag.isEmpty() && !stack.isEmpty() && stack.getEmiStacks().size() == 1 && tag.getEmiStacks().containsAll(stack.getEmiStacks())) {
+			recipes.put(tag, new EmiResolutionRecipe(tag, stack.getEmiStacks().get(0)));
+		}
 	}
 
 	public static record Resolution(Identifier recipe, List<JsonElement> stacks) {

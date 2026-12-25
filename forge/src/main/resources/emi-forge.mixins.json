@@ -4,6 +4,12 @@
   "package": "dev.emi.emi.mixin.forge",
   "compatibilityLevel": "JAVA_17",
   "client": [
+    "GtoDataMixin",
+    "GtoRecipeIngredientMixin",
+    "GtoPatternInputMixin",
+    "Ae2PatternInputMixin",
+    "Ae2CraftingPatternMixin",
+    "Ae2GuiPatternMixin"
   ],
   "mixins": [
   ],

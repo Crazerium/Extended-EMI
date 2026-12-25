@@ -185,6 +185,7 @@
   "emi.disabled": "§cEMI отключён! §aВключить:§r",
   "emi.reloading": "EMI перезагружается...",
   "emi.reloading.waiting": "EMI ждёт данные о рецептах от сервера...",
+  "emi.reloading.gto_recipes": "Ожидание рецептов GTOCore...",
   "emi.reloading.error": "§cПри перезапуске EMI возникла критическая ошибка, проверьте логи",
   "emi.reloading.worry": "§cОщущается задержка, всё ли в порядке?",
   "emi.reloading.still_baking_recipes": "§dРецепты готовятся...",

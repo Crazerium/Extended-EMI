@@ -503,7 +503,7 @@ public class EmiFavorites {
 				}
 				hasSomething = true;
 				int state = 0;
-				if (inv.canCraft(recipe, batch)) {
+				if (inv.canCraftInputs(recipe.getInputs(), batch)) {
 					state = 2;
 				} else if (inv.canCraft(recipe)) {
 					state = 1;

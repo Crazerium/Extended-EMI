@@ -1361,7 +1361,7 @@ public final class FavoriteGroupSidebar {
 					EmiCraftContext.Type.CRAFTABLE, EmiCraftContext.Destination.INVENTORY, contextAmount);
 			boolean crafted;
 			if (ae2Handler) {
-				crafted = handler.craft(recipe, context);
+				crafted = EmiRecipeFiller.transfer(handler, recipe, context);
 			} else if (handler instanceof StandardRecipeHandler standard) {
 				List<ItemStack> stacks = EmiRecipeFiller.getStacks(standard, recipe, (HandledScreen) handled, contextAmount);
 				if (stacks == null) {
@@ -1369,7 +1369,7 @@ public final class FavoriteGroupSidebar {
 				}
 				crafted = standard.craft(recipe, context);
 			} else {
-				crafted = handler.craft(recipe, context);
+				crafted = EmiRecipeFiller.transfer(handler, recipe, context);
 			}
 			if (!crafted) {
 				break;
@@ -2192,7 +2192,7 @@ public final class FavoriteGroupSidebar {
 		if (!handler.canCraft(recipe, context)) {
 			return false;
 		}
-		return handler.craft(recipe, context);
+		return EmiRecipeFiller.transfer(handler, recipe, context);
 	}
 
 	private static boolean pullFromSlot(HandledScreen<?> handled, Slot source, long remaining) {

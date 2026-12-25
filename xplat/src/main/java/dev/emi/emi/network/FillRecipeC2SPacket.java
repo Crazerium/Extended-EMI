@@ -210,12 +210,15 @@ public class FillRecipeC2SPacket implements EmiPacket {
 	private static int grabMatching(PlayerEntity player, List<Slot> slots, List<ItemStack> rubble, List<Slot> crafting, ItemStack stack) {
 		int amount = stack.getCount();
 		int grabbed = 0;
+		// GTCEu relaxes canCombine in this method. The client already selected a specific
+		// unstackable tool, so taking another one would replace its damage and NBT.
+		boolean gtTool = EmiCraftingToolCompat.isGtTool(stack);
 		for (int i = 0; i < rubble.size(); i++) {
 			if (grabbed >= amount) {
 				return grabbed;
 			}
 			ItemStack r = rubble.get(i);
-			if (ItemStack.canCombine(stack, r) || EmiCraftingToolCompat.matches(stack, r)) {
+			if (gtTool ? ItemStack.areEqual(stack, r) : ItemStack.canCombine(stack, r)) {
 				int wanted = amount - grabbed;
 				if (r.getCount() <= wanted) {
 					grabbed += r.getCount();
@@ -235,7 +238,7 @@ public class FillRecipeC2SPacket implements EmiPacket {
 				continue;
 			}
 			ItemStack st = s.getStack();
-			if (ItemStack.canCombine(stack, st) || EmiCraftingToolCompat.matches(stack, st)) {
+			if (gtTool ? ItemStack.areEqual(stack, st) : ItemStack.canCombine(stack, st)) {
 				int wanted = amount - grabbed;
 				ItemStack taken = st.copy();
 				if (st.getCount() <= wanted) {

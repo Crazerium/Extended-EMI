@@ -1,10 +1,6 @@
 # EMI
 EMI is a featureful and accessible item and recipe viewer for Minecraft.
 
-![EMI Interface](https://user-images.githubusercontent.com/14813658/224562247-1588064e-39ef-475a-9108-d7a357af6939.png)
-
-![Recipe Tree](https://user-images.githubusercontent.com/14813658/224562258-1a5ee67a-fd7f-489f-9eed-ae67c184ddac.png)
-
 ## Crazerium fork for GTO 0.5.6
 
 This branch targets **GregTech Odyssey 0.5.6 for Minecraft 1.20.1 (Forge)**. No server-specific UI mod is required. For the actively maintained GTO edition, see [GregTech-Odyssey/EMI-gto](https://github.com/GregTech-Odyssey/EMI-gto). Install only one EMI build per instance.

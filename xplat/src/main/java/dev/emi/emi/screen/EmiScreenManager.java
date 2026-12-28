@@ -136,9 +136,12 @@ public class EmiScreenManager {
 			List.of(EmiPort.translatable("tooltip.emi.recipe_tree")));
 	public static ButtonWidget grouping = EmiPort.newButton(0, 0, 20, 20, EmiPort.literal("G"),
 			(w) -> client.setScreen(new ConfigScreen(client.currentScreen, true)));
+	private static final ButtonWidget craftGuide = EmiPort.newButton(0, 0, 20, 20, Text.literal("?"),
+			w -> FavoriteGroupSidebar.openGuide(null));
 
 	static {
 		grouping.setTooltip(Tooltip.of(EmiPort.literal(PlannerText.tr("sidebar.config.button", "Sidebar Grouping"))));
+		craftGuide.setTooltip(Tooltip.of(Text.translatable("emi.autocraft.open")));
 	}
 
 	public static boolean isDisabled() {
@@ -547,6 +550,9 @@ public class EmiScreenManager {
 		if (grouping.visible) {
 			x = Math.max(4, 4 + 22 + 22 + 22);
 		}
+		if (craftGuide.visible) {
+			x = Math.max(x, craftGuide.getX() + craftGuide.getWidth() + 4);
+		}
 		return x;
 	}
 
@@ -637,6 +643,7 @@ public class EmiScreenManager {
 		emi.visible = EmiConfig.emiConfigButtonVisibility.resolve(visible);
 		tree.visible = EmiConfig.recipeTreeButtonVisibility.resolve(visible);
 		grouping.visible = EmiConfig.emiConfigButtonVisibility.resolve(visible);
+		craftGuide.visible = visible && grouping.visible && craftGuide.getWidth() >= 10;
 		for (SidebarPanel panel : panels) {
 			panel.updateWidgetVisibility();
 		}
@@ -701,6 +708,7 @@ public class EmiScreenManager {
 		emi.render(context.raw(), mouseX, mouseY, delta);
 		tree.render(context.raw(), mouseX, mouseY, delta);
 		grouping.render(context.raw(), mouseX, mouseY, delta);
+		craftGuide.render(context.raw(), mouseX, mouseY, delta);
 		search.render(context.raw(), mouseX, mouseY, delta);
 		context.pop();
 	}
@@ -963,6 +971,16 @@ public class EmiScreenManager {
 
 		grouping.setX(46);
 		grouping.setY(screen.height - 22);
+		// Share the remaining space without covering the search field or a tall terminal.
+		int end = search.isVisible() && search.y >= screen.height - 22 ? search.x : screen.width;
+		if (base.bounds().bottom() > grouping.getY()) {
+			end = Math.min(end, base.bounds().left());
+		}
+		int buttonWidth = Math.min(20, (end - 50) / 2);
+		grouping.setWidth(buttonWidth < 10 ? 20 : buttonWidth);
+		craftGuide.setWidth(Math.max(0, buttonWidth));
+		craftGuide.setX(grouping.getX() + grouping.getWidth() + 2);
+		craftGuide.setY(screen.height - 22);
 
 		updateSidebarButtons();
 	}
@@ -1023,6 +1041,8 @@ public class EmiScreenManager {
 		} else if (tree.mouseClicked(mouseX, mouseY, button)) {
 			return true;
 		} else if (grouping.mouseClicked(mouseX, mouseY, button)) {
+			return true;
+		} else if (craftGuide.mouseClicked(mouseX, mouseY, button)) {
 			return true;
 		}
 		for (SidebarPanel panel : panels) {

@@ -17,6 +17,7 @@ import dev.emi.emi.api.stack.EmiStack;
 import dev.emi.emi.bom.BoM;
 import dev.emi.emi.bom.MaterialNode;
 import dev.emi.emi.bom.MaterialTree;
+import dev.emi.emi.config.SidebarType;
 import dev.emi.emi.runtime.EmiFavorite.Role;
 import dev.emi.emi.screen.EmiScreenManager;
 import net.minecraft.client.MinecraftClient;
@@ -54,7 +55,7 @@ public final class RecipeFavoriteActions {
 			EmiFavorites.removeRecipeFavorites(recipe);
 			return;
 		}
-		saveRecipe(recipe, preserveCount, preserveCount);
+		saveRecipe(recipe, preserveCount, preserveCount ? resolveRecipeRows(recipe) : List.of(recipe));
 	}
 
 	public static boolean saveSharedRecipe(EmiRecipe recipe) {
@@ -68,15 +69,52 @@ public final class RecipeFavoriteActions {
 		return EmiFavorites.addRecipeFavorite(outputs.get(0), recipe, Role.RESULT, true) != null;
 	}
 
-	private static void saveRecipe(EmiRecipe root, boolean preserveCount, boolean includeSavedIngredientRecipes) {
+	/** Practice a single workbench recipe without regrouping any saved dependencies. */
+	public static void saveTutorialRecipe(EmiRecipe recipe) {
+		if (!valid(recipe)) return;
+		int page = EmiFavorites.currentFavoritePage();
+		for (EmiFavorite favorite : EmiFavorites.favorites) {
+			if (EmiFavorites.getFavoritePage(favorite) == page && recipe.getId().equals(favorite.getRecipeId())) {
+				return;
+			}
+		}
+		saveRecipe(recipe, true, List.of(recipe));
+	}
+
+	/** Use the normal Ctrl-click tree, without merging a player's existing groups into the lesson. */
+	public static boolean saveTutorialTree(EmiRecipe root, EmiRecipe component) {
+		List<EmiRecipe> recipes = resolveRecipeRows(root);
+		Set<Identifier> ids = new HashSet<>();
+		for (EmiRecipe recipe : recipes) ids.add(recipe.getId());
+		if (!ids.contains(component.getId()) || !ids.contains(root.getId())) return false;
+
+		EmiFavorite existing = find(root);
+		if (existing != null) {
+			var group = EmiFavoriteGroups.groupFor(existing);
+			if (group != null && group.quantity == 1 && EmiFavoriteGroups.recipeQuantity(group, root) == 1
+					&& group.members().stream().allMatch(f -> ids.contains(f.getRecipeId()))
+					&& recipes.stream().allMatch(r -> group.members().stream()
+						.anyMatch(f -> f.getRole() == Role.RESULT && r.getId().equals(f.getRecipeId())))) {
+				return true;
+			}
+		}
+		int page = EmiFavorites.currentFavoritePage();
+		if (EmiFavorites.favorites.stream().anyMatch(f -> EmiFavorites.getFavoritePage(f) == page && ids.contains(f.getRecipeId()))) {
+			var panel = EmiScreenManager.getPanelFor(SidebarType.FAVORITES);
+			if (panel == null || panel.space == null || panel.space.pageSize <= 0) return false;
+			int target = EmiFavorites.getFavoritePageCount() - 1;
+			if (!EmiFavorites.isFavoritePageEmpty(target)) target = EmiFavorites.addFavoritePage();
+			panel.space.batcher.repopulate();
+			panel.page = EmiFavoriteGroups.firstSidebarPageForNamespace(panel.space, target);
+			if (EmiFavorites.currentFavoritePage() != target) return false;
+		}
+		saveRecipe(root, true, recipes);
+		return true;
+	}
+
+	private static void saveRecipe(EmiRecipe root, boolean preserveCount, List<EmiRecipe> recipes) {
 		EmiFavorite existingRoot = find(root);
 		EmiFavoriteGroups.Group existingGroup = existingRoot == null ? null : EmiFavoriteGroups.groupFor(existingRoot);
-		List<EmiRecipe> recipes = new ArrayList<>();
-		if (includeSavedIngredientRecipes) {
-			recipes.addAll(resolveRecipeRows(root));
-		} else {
-			recipes.add(root);
-		}
 		if (existingGroup != null) {
 			EmiFavoriteGroups.removeGroup(existingGroup);
 		}

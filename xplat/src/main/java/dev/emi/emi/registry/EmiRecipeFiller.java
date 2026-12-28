@@ -47,6 +47,10 @@ public class EmiRecipeFiller {
 		return transferring.get() != null;
 	}
 
+	public static @Nullable EmiRecipe getTransferringRecipe() {
+		return transferring.get();
+	}
+
 	public static <T extends ScreenHandler> boolean transfer(EmiRecipeHandler<T> handler, EmiRecipe recipe, EmiCraftContext<T> context) {
 		EmiRecipe previous = transferring.get();
 		transferring.set(recipe);
@@ -154,6 +158,17 @@ public class EmiRecipeFiller {
 	}
 
 	public static <T extends ScreenHandler> @Nullable List<ItemStack> getStacks(StandardRecipeHandler<T> handler, EmiRecipe recipe, HandledScreen<T> screen, int amount) {
+		return getStacks(handler, recipe, screen, amount, true);
+	}
+
+	/** An order specifies the total to craft, even when some ingredients are already on the grid. */
+	public static <T extends ScreenHandler> @Nullable List<ItemStack> getOrderStacks(StandardRecipeHandler<T> handler,
+			EmiRecipe recipe, HandledScreen<T> screen, int amount) {
+		return getStacks(handler, recipe, screen, amount, false);
+	}
+
+	private static <T extends ScreenHandler> @Nullable List<ItemStack> getStacks(StandardRecipeHandler<T> handler,
+			EmiRecipe recipe, HandledScreen<T> screen, int amount, boolean topUpGrid) {
 		try {
 			T screenHandler = screen.getScreenHandler();
 			if (handler != null) {
@@ -270,7 +285,7 @@ public class EmiRecipeFiller {
 					}
 				}
 				// Shift-click requests Integer.MAX_VALUE even when the grid already contains a batch.
-				maxAmount = (int) Math.min(maxAmount, (long) amount + batchesAlreadyPresent(recipe, handler, screen));
+				maxAmount = (int) Math.min(maxAmount, (long) amount + (topUpGrid ? batchesAlreadyPresent(recipe, handler, screen) : 0));
 
 				if (maxAmount == 0) {
 					return null;

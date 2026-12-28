@@ -12,6 +12,7 @@ import dev.emi.emi.api.widget.Widget;
 import dev.emi.emi.input.EmiInput;
 import dev.emi.emi.planner.PlannerText;
 import dev.emi.emi.runtime.RecipeFavoriteActions;
+import dev.emi.emi.screen.FavoriteGroupSidebar;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.tooltip.TooltipComponent;
@@ -37,8 +38,10 @@ public class RecipeOverlayButtonWidget extends Widget {
 
 	@Override
 	public void render(DrawContext draw, int mouseX, int mouseY, float delta) {
-		boolean hovered = getBounds().contains(mouseX, mouseY);
-		boolean active = RecipeFavoriteActions.isSaved(recipe);
+		drawIcon(draw, x, y, getBounds().contains(mouseX, mouseY), RecipeFavoriteActions.isSaved(recipe));
+	}
+
+	public static void drawIcon(DrawContext draw, int x, int y, boolean hovered, boolean active) {
 		int border = hovered ? 0xFFB0B0B0 : 0xFF707070;
 		draw.fill(x, y, x + 12, y + 12, border);
 		draw.fill(x + 1, y + 1, x + 11, y + 11, 0xFF252525);
@@ -50,8 +53,11 @@ public class RecipeOverlayButtonWidget extends Widget {
 	@Override
 	public List<TooltipComponent> getTooltip(int mouseX, int mouseY) {
 		List<TooltipComponent> list = new ArrayList<>();
-		list.add(TooltipComponent.of(EmiPort.literal(PlannerText.tr("recipe_overlay.title", "Recipe Overlay")).formatted(Formatting.WHITE).asOrderedText()));
-		list.add(TooltipComponent.of(EmiPort.literal("[alt]").formatted(Formatting.YELLOW).asOrderedText()));
+		list.add(TooltipComponent.of(EmiPort.translatable("emi.autocraft.bookmark").formatted(Formatting.WHITE).asOrderedText()));
+		list.add(TooltipComponent.of(EmiPort.translatable("emi.autocraft.save").formatted(Formatting.AQUA).asOrderedText()));
+		String action = RecipeFavoriteActions.isSaved(recipe) ? "unsave" : "reference";
+		list.add(TooltipComponent.of(EmiPort.translatable("emi.autocraft." + action).formatted(Formatting.GRAY).asOrderedText()));
+		list.add(TooltipComponent.of(EmiPort.translatable("emi.autocraft.recipe_help").formatted(Formatting.YELLOW).asOrderedText()));
 		if (EmiInput.isAltDown()) {
 			list.add(TooltipComponent.of(EmiPort.literal(PlannerText.tr("recipe_overlay.save_recipe", "SHIFT + A - Save with Recipe")).formatted(Formatting.YELLOW).asOrderedText()));
 			list.add(TooltipComponent.of(EmiPort.literal(PlannerText.tr("recipe_overlay.save_recipe_count", "CTRL + SHIFT + A - Save with Recipe & Count")).formatted(Formatting.YELLOW).asOrderedText()));
@@ -62,6 +68,11 @@ public class RecipeOverlayButtonWidget extends Widget {
 
 	@Override
 	public boolean mouseClicked(int mouseX, int mouseY, int button) {
+		if (button == 1) {
+			FavoriteGroupSidebar.openGuide(null);
+			playSound();
+			return true;
+		}
 		if (button != 0) {
 			return false;
 		}

@@ -139,8 +139,12 @@ public class EmiApi {
 			for (EmiRecipe recipe : getRecipeManager().getRecipes(VanillaPlugin.TAG)) {
 				if (recipe instanceof EmiTagRecipe tr && tr.key.equals(tag.key)) {
 					setPages(Map.of(VanillaPlugin.TAG, List.of(recipe)), stack);
-					break;
+					return;
 				}
+			}
+			// A consolidated tag may have valid members but no dedicated recipe page.
+			if (!tag.isEmpty()) {
+				setPages(Map.of(VanillaPlugin.INGREDIENT, List.of(new EmiSyntheticIngredientRecipe(tag))), tag);
 			}
 		} else if (stack instanceof ListEmiIngredient list) {
 			setPages(Map.of(VanillaPlugin.INGREDIENT, List.of(new EmiSyntheticIngredientRecipe(stack))), stack);

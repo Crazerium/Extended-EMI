@@ -39,6 +39,31 @@ import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 
 public class EmiRecipeFiller {
+	private static final ThreadLocal<EmiRecipe> transferring = new ThreadLocal<>();
+
+	// AE2 shares its crafting encoder with other recipe viewers. Scope preferences to EMI transfers.
+	public static boolean isTransferring() {
+		return transferring.get() != null;
+	}
+
+	public static @Nullable EmiRecipe getTransferringRecipe() {
+		return transferring.get();
+	}
+
+	public static <T extends AbstractContainerMenu> boolean transfer(EmiRecipeHandler<T> handler, EmiRecipe recipe, EmiCraftContext<T> context) {
+		EmiRecipe previous = transferring.get();
+		transferring.set(recipe);
+		try {
+			return handler.craft(recipe, context);
+		} finally {
+			if (previous == null) {
+				transferring.remove();
+			} else {
+				transferring.set(previous);
+			}
+		}
+	}
+
 	public static Map<MenuType<?>, List<EmiRecipeHandler<?>>> handlers = Maps.newHashMap();
 	public static BiFunction<AbstractContainerMenu, EmiRecipe, EmiRecipeHandler<?>> extraHandlers = (h, r) -> null;
 
@@ -121,7 +146,7 @@ public class EmiRecipeFiller {
 			EmiCraftContext<T> context = new EmiCraftContext<T>(screen, inv, type, destination, amount);
 			if (handler.canCraft(recipe, context)) {
 				EmiSidebars.craft(recipe);
-				boolean crafted = handler.craft(recipe, context);
+				boolean crafted = transfer(handler, recipe, context);
 				if (crafted) {
 					Minecraft.getInstance().setScreen(screen);
 				}
@@ -132,6 +157,17 @@ public class EmiRecipeFiller {
 	}
 
 	public static <T extends AbstractContainerMenu> @Nullable List<ItemStack> getStacks(StandardRecipeHandler<T> handler, EmiRecipe recipe, AbstractContainerScreen<T> screen, int amount) {
+		return getStacks(handler, recipe, screen, amount, true);
+	}
+
+	/** An order specifies the total to craft, even when some ingredients are already on the grid. */
+	public static <T extends AbstractContainerMenu> @Nullable List<ItemStack> getOrderStacks(StandardRecipeHandler<T> handler,
+			EmiRecipe recipe, AbstractContainerScreen<T> screen, int amount) {
+		return getStacks(handler, recipe, screen, amount, false);
+	}
+
+	private static <T extends AbstractContainerMenu> @Nullable List<ItemStack> getStacks(StandardRecipeHandler<T> handler,
+			EmiRecipe recipe, AbstractContainerScreen<T> screen, int amount, boolean topUpGrid) {
 		try {
 			T screenHandler = screen.getMenu();
 			if (handler != null) {
@@ -172,15 +208,17 @@ public class EmiRecipeFiller {
 						d.add(new DiscoveredItem(matched, ss, ss.getCount(), (int) ingredient.getAmount(), ss.getMaxStackSize(), -1));
 					}
 					DiscoveredItem biggest = null;
+					long bestToolUses = 0L;
 					for (DiscoveredItem di : d) {
 						if (di.gtToolCatalyst()) {
 							int reserved = reservedToolSlots.getOrDefault(di.sourceSlotId, 0);
 							if (di.amount - reserved <= 0) {
 								continue;
 							}
-							if (biggest == null || !biggest.gtToolCatalyst()
-									|| EmiCraftingToolCompat.getSafeCraftingUses(di.stack) > EmiCraftingToolCompat.getSafeCraftingUses(biggest.stack)) {
+							long uses = EmiCraftingToolCompat.getSafeCraftingUses(di.stack);
+							if (uses > bestToolUses) {
 								biggest = di;
+								bestToolUses = uses;
 							}
 							continue;
 						}
@@ -245,7 +283,8 @@ public class EmiRecipeFiller {
 						maxAmount = Math.min(maxAmount, ui.max);
 					}
 				}
-				maxAmount = Math.min(maxAmount, amount + batchesAlreadyPresent(recipe, handler, screen));
+				// Shift-click requests Integer.MAX_VALUE even when the grid already contains a batch.
+				maxAmount = (int) Math.min(maxAmount, (long) amount + (topUpGrid ? batchesAlreadyPresent(recipe, handler, screen) : 0));
 
 				if (maxAmount == 0) {
 					return null;

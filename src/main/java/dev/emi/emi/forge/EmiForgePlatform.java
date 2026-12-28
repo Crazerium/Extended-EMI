@@ -20,6 +20,8 @@ import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
 import dev.emi.emi.api.stack.FluidEmiStack;
 import dev.emi.emi.mixin.accessor.BakedModelManagerAccessor;
+import dev.emi.emi.platform.EmiAgnos;
+import dev.emi.emi.platform.forge.EmiAgnosForge;
 import dev.emi.emi.recipe.EmiBrewingRecipe;
 import dev.emi.emi.registry.EmiPluginContainer;
 import dev.emi.emi.runtime.EmiLog;
@@ -112,6 +114,10 @@ public final class EmiForgePlatform {
 	}
 
 	public static List<EmiPluginContainer> getPlugins() {
+		return EmiAgnos.getPlugins();
+	}
+
+	public static List<EmiPluginContainer> discoverPlugins() {
 		List<EmiPluginContainer> containers = Lists.newArrayList();
 		Type entrypointType = Type.getType(EmiEntrypoint.class);
 		for (ModFileScanData data : ModList.get().getAllScanData()) {
@@ -237,7 +243,7 @@ public final class EmiForgePlatform {
 	}
 
 	public static List<Component> getFluidTooltip(Fluid fluid, CompoundTag nbt) {
-		return List.of(getFluidName(fluid, nbt));
+		return EmiAgnosForge.INSTANCE.getFluidTooltipAgnos(fluid, nbt);
 	}
 
 	public static boolean isFloatyFluid(FluidEmiStack stack) {

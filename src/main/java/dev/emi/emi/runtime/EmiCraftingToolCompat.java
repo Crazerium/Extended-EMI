@@ -4,6 +4,7 @@ import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Item;
 import dev.emi.emi.api.stack.EmiStack;
 
 public final class EmiCraftingToolCompat {
@@ -16,14 +17,18 @@ public final class EmiCraftingToolCompat {
 	}
 
 	public static boolean isGtTool(EmiStack stack) {
-		return stack != null && !stack.isEmpty() && isGtTool(stack.getItemStack());
-	}
-
-	public static boolean isGtTool(ItemStack stack) {
 		if (stack == null || stack.isEmpty()) {
 			return false;
 		}
-		return GT_TOOL_CACHE.computeIfAbsent(stack.getItem().getClass(), EmiCraftingToolCompat::implementsGtTool);
+		return stack.getKey() instanceof Item item ? isGtTool(item) : isGtTool(stack.getItemStack());
+	}
+
+	public static boolean isGtTool(ItemStack stack) {
+		return stack != null && !stack.isEmpty() && isGtTool(stack.getItem());
+	}
+
+	private static boolean isGtTool(Item item) {
+		return GT_TOOL_CACHE.computeIfAbsent(item.getClass(), EmiCraftingToolCompat::implementsGtTool);
 	}
 
 	public static boolean isReusable(EmiStack stack) {
@@ -74,6 +79,10 @@ public final class EmiCraftingToolCompat {
 		}
 		if (expected.isEqual(actual)) {
 			return true;
+		}
+		// Avoid creating two ItemStacks for every unrelated slot in a large tool tag.
+		if (expected.getKey() instanceof Item a && actual.getKey() instanceof Item b) {
+			return a == b && isReusable(expected);
 		}
 		if (isReusable(expected) && expected.getKey().equals(actual.getKey())) {
 			return true;

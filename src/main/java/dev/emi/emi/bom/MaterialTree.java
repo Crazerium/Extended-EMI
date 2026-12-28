@@ -8,6 +8,10 @@ import dev.emi.emi.api.recipe.EmiPlayerInventory;
 import dev.emi.emi.api.recipe.EmiRecipe;
 import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
+import dev.emi.emi.api.recipe.EmiResolutionRecipe;
+import dev.emi.emi.api.stack.ListEmiIngredient;
+import dev.emi.emi.api.stack.TagEmiIngredient;
+import net.minecraft.world.item.Item;
 
 public class MaterialTree {
 	public MaterialNode goal;
@@ -23,11 +27,21 @@ public class MaterialTree {
 	}
 
 	public EmiRecipe getRecipe(EmiIngredient stack) {
-		EmiRecipe recipe = resolutions.get(stack);
-		if (recipe == null && !resolutions.containsKey(stack)) {
-			recipe = BoM.getRecipe(stack);
+		EmiRecipe recipe = getStoredRecipe(stack);
+		if (recipe != null && !(recipe instanceof EmiResolutionRecipe)) {
+			return recipe;
 		}
-		return recipe;
+		if (!(stack instanceof TagEmiIngredient || stack instanceof ListEmiIngredient)
+				|| stack.getEmiStacks().stream().noneMatch(s -> s.getKey() instanceof Item)) {
+			return recipe;
+		}
+		// Keep the original tag as the selectable parent. Its amount and chance are applied once.
+		EmiStack choice = IngredientChoices.choose(stack, this);
+		return choice == null ? null : new EmiResolutionRecipe(stack, choice.copy().setAmount(1).setChance(1));
+	}
+
+	EmiRecipe getStoredRecipe(EmiIngredient stack) {
+		return resolutions.containsKey(stack) ? resolutions.get(stack) : BoM.getRecipe(stack);
 	}
 
 	public void addResolution(EmiIngredient ingredient, EmiRecipe recipe) {

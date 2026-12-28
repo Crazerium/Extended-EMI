@@ -5,6 +5,14 @@ EMI is a featureful and accessible item and recipe viewer for Minecraft.
 
 ![Recipe Tree](https://user-images.githubusercontent.com/14813658/224562258-1a5ee67a-fd7f-489f-9eed-ae67c184ddac.png)
 
+## Crazerium fork for GTO 0.5.6
+
+This branch targets **GregTech Odyssey 0.5.6 for Minecraft 1.20.1 (Forge)**. No server-specific UI mod is required. For the actively maintained GTO edition, see [GregTech-Odyssey/EMI-gto](https://github.com/GregTech-Odyssey/EMI-gto). Install only one EMI build per instance.
+
+The fork includes grouped bookmarks, the production planner, workbench autocrafting, and GTO / AE2 recipe transfer fixes. Click **?** beside the bookmark controls to open the in-game guide. With a workbench open, hover the group handle and use **Shift + C** to craft the full order or **Ctrl + Shift + C** to craft missing items.
+
+For a bug report, include the EMI build, GTO edition (Normal or Expert), recipe ID, and whether the problem occurred in singleplayer or on a server.
+
 ## Build and run
 
 This branch is a Forge-only mod for Minecraft 1.20.1. It uses Java 21, ForgeGradle 6, and Mojang official mappings. The bytecode target remains Java 17 for the Mixin version bundled with Forge 1.20.1.

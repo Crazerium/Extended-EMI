@@ -28,6 +28,8 @@ import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.Util;
 import org.lwjgl.glfw.GLFW;
 
 import dev.emi.emi.EmiPort;
@@ -56,6 +58,8 @@ import dev.emi.emi.runtime.EmiFavoriteGroups.AmountEntry;
 import dev.emi.emi.runtime.EmiFavoriteGroups.ChainPlan;
 import dev.emi.emi.runtime.EmiFavorite.Role;
 import dev.emi.emi.screen.tooltip.EmiTooltipComponent;
+import dev.emi.emi.handler.CraftingRecipeHandler;
+import dev.emi.emi.EmiClient;
 
 public final class FavoriteGroupSidebar {
 	private static EmiFavorite pressedFavorite;
@@ -71,6 +75,8 @@ public final class FavoriteGroupSidebar {
 	private static AutoCraftJob autoCraftJob;
 	private static MeAutoCraftJob meAutoCraftJob;
 	private static PullJob pullJob;
+	private record CraftNotice(Screen screen, Component text, int color, long until) {}
+	private static CraftNotice notice;
 	private static final int ME_BURST_LIMIT = 64;
 	private static final int ME_GRID_SETTLE_STABLE_TICKS = 3;
 	private static final int ME_GRID_SETTLE_LIMIT = 60;
@@ -84,8 +90,57 @@ public final class FavoriteGroupSidebar {
 	private FavoriteGroupSidebar() {
 	}
 
+	public static void openGuide(EmiFavoriteGroups.Group group) {
+		Minecraft client = Minecraft.getInstance();
+		if (client.screen == null) {
+			return;
+		}
+		// Changing screens while a job is running would invalidate its handler and sync ID.
+		if (autoCraftJob != null || meAutoCraftJob != null || pullJob != null) {
+			feedback("busy", ChatFormatting.YELLOW);
+			return;
+		}
+		if (!(client.screen instanceof AbstractContainerScreen<?>)) {
+			group = null;
+		}
+		if (group == null) AutoCraftTutorial.stop();
+		int steps = group == null ? 0 : buildCraftSteps(group).size();
+		client.setScreen(new AutoCraftGuideScreen(client.screen, group, steps));
+	}
+
+	static void feedback(String key, ChatFormatting color, Object... args) {
+		Component text = Component.translatable("emi.autocraft." + key, args);
+		notice = new CraftNotice(Minecraft.getInstance().screen, text, color.getColor(),
+			Util.getMillis() + (color == ChatFormatting.RED ? 5000 : 3000));
+	}
+
+	static void banner(EmiDrawContext context, Component text, int color, boolean lower) {
+		Minecraft client = Minecraft.getInstance();
+		Screen screen = client.screen;
+		int middle = screen.width / 2;
+		var lines = client.font.split(text, Math.min(340, screen.width - 24));
+		int half = lines.stream().mapToInt(client.font::width).max().orElse(0) / 2 + 7;
+		int height = 8 + lines.size() * 10;
+		int top = lower ? screen.height - 27 - height : 5;
+		context.push();
+		context.matrices().translate(0, 0, 310);
+		context.fill(middle - half, top, half * 2, height, 0xF015191F);
+		context.fill(middle - half, top, 2, height, 0xFF000000 | color);
+		int y = top + 4;
+		for (var line : lines) {
+			context.drawTextWithShadow(line, middle - client.font.width(line) / 2, y, color);
+			y += 10;
+		}
+		context.pop();
+	}
+
 	public static void render(EmiDrawContext context, int mouseX, int mouseY, float delta) {
 		Layout layout = layout();
+		if (notice != null && notice.screen == Minecraft.getInstance().screen) {
+			banner(context, notice.text, notice.color, false);
+		} else if (AutoCraftTutorial.current() != null) {
+			renderTutorial(context, layout, AutoCraftTutorial.current());
+		}
 		if (layout.boxes.isEmpty() && !dragging && !pageGroupDragging) {
 			return;
 		}
@@ -110,6 +165,17 @@ public final class FavoriteGroupSidebar {
 		context.pop();
 	}
 
+	private static void renderTutorial(EmiDrawContext context, Layout layout, AutoCraftTutorial tutorial) {
+		Bounds result = null, handle = null;
+		for (VisibleSlot slot : layout.slots) {
+			if (slot.favorite == tutorial.result()) result = slot.bounds;
+		}
+		for (GroupBox box : layout.boxes) {
+			if (box.group == tutorial.group()) handle = box.handle;
+		}
+		tutorial.render(context, result, handle, layout.panel);
+	}
+
 	public static void renderTooltip(Screen screen, EmiDrawContext context, int mouseX, int mouseY) {
 		if (pageGroupDragging) {
 			return;
@@ -121,17 +187,20 @@ public final class FavoriteGroupSidebar {
 		List<ClientTooltipComponent> tooltip = new ArrayList<>();
 		tooltip.add(new GroupHeaderTooltipComponent());
 		AutoCraftJob job = activeJob(box.group);
+		MeAutoCraftJob meJob = activeMeJob(box.group);
 		if (job != null) {
 			appendAutoCraftTooltip(tooltip, job);
-		} else {
-			MeAutoCraftJob meJob = activeMeJob(box.group);
-			if (meJob != null) {
-				appendMeAutoCraftTooltip(tooltip, meJob);
-			}
+		} else if (meJob != null) {
+			appendMeAutoCraftTooltip(tooltip, meJob);
 		}
 		PullJob pull = activePullJob(box.group);
 		if (pull != null) {
 			appendPullTooltip(tooltip, pull);
+		}
+		if (!EmiInput.isAltDown() && job == null && meJob == null && pull == null) {
+			tooltip.add(ClientTooltipComponent.create(Component.translatable("emi.autocraft.shortcut_all").withStyle(ChatFormatting.AQUA).getVisualOrderText()));
+			tooltip.add(ClientTooltipComponent.create(Component.translatable("emi.autocraft.shortcut_missing").withStyle(ChatFormatting.AQUA).getVisualOrderText()));
+			tooltip.add(ClientTooltipComponent.create(Component.translatable("emi.autocraft.group_help").withStyle(ChatFormatting.YELLOW).getVisualOrderText()));
 		}
 		if (EmiInput.isAltDown()) {
 			tooltip.add(line(PlannerText.tr("bookmark.help.toggle_group_mode", "LMB - Toggle Group Mode"), ChatFormatting.YELLOW));
@@ -155,9 +224,7 @@ public final class FavoriteGroupSidebar {
 			tooltip.add(line(PlannerText.tr("bookmark.help.pull_bookmarked", "SHIFT + P - Pull Bookmarked Items"), ChatFormatting.YELLOW));
 			tooltip.add(line(PlannerText.tr("bookmark.help.pull_missing", "CTRL + SHIFT + P - Pull Missing Items"), ChatFormatting.YELLOW));
 		}
-		if (box.group.craftingChain) {
-			appendChainTooltip(tooltip, box.group);
-		}
+		appendCraftTooltip(tooltip, box.group);
 		EmiRenderHelper.drawTooltip(screen, context, tooltip, mouseX, mouseY);
 	}
 
@@ -390,6 +457,11 @@ public final class FavoriteGroupSidebar {
 		Layout layout = layout();
 		GroupBox box = hoveredHandle(layout, (int) mouseX, (int) mouseY);
 		if (box != null) {
+			if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
+				openGuide(box.group);
+				playSound();
+				return true;
+			}
 			if (button == 0 && EmiInput.isControlDown() && !EmiInput.isShiftDown() && !EmiInput.isAltDown()) {
 				Minecraft client = Minecraft.getInstance();
 				client.setScreen(new BookmarkTreeScreen(client.screen, box.group));
@@ -665,6 +737,7 @@ public final class FavoriteGroupSidebar {
 		if (shift && keyCode == GLFW.GLFW_KEY_C && (activeJob(box.group) != null || activeMeJob(box.group) != null)) {
 			autoCraftJob = null;
 			meAutoCraftJob = null;
+			feedback("cancelled", ChatFormatting.YELLOW);
 			playSound();
 			return true;
 		}
@@ -690,17 +763,15 @@ public final class FavoriteGroupSidebar {
 			sendGroupToChat(box.group);
 			return true;
 		}
-		if (control && shift && keyCode == GLFW.GLFW_KEY_C) {
-			return craftMissing(box.group);
+		if (shift && keyCode == GLFW.GLFW_KEY_C) {
+			startCraft(box.group, control);
+			return true;
 		}
 		if (control && shift && keyCode == GLFW.GLFW_KEY_P) {
 			return pullItems(box.group, true);
 		}
 		if (shift && !control && keyCode == GLFW.GLFW_KEY_P) {
 			return pullItems(box.group, false);
-		}
-		if (shift && !control && keyCode == GLFW.GLFW_KEY_C) {
-			return craftItems(box.group);
 		}
 		return false;
 	}
@@ -753,20 +824,55 @@ public final class FavoriteGroupSidebar {
 		return job != null && job.group == group ? job : null;
 	}
 
-	private static void appendChainTooltip(List<ClientTooltipComponent> tooltip, EmiFavoriteGroups.Group group) {
-		Minecraft client = Minecraft.getInstance();
-		EmiPlayerInventory inventory = client.player == null ? EmiScreenManager.lastPlayerInventory : EmiPlayerInventory.of(client.player);
-		ChainPlan plan = EmiFavoriteGroups.calculatePlan(group, inventory);
-		MissingCraftPlan missingPlan = buildMissingCraftPlan(group, inventory, false);
-		tooltip.add(line(PlannerText.tr("bookmark.chain.title", "Crafting Chain"), ChatFormatting.AQUA));
-		appendAmounts(tooltip, PlannerText.tr("bookmark.chain.results", "Results:"), plan.results, ChatFormatting.GRAY);
-		if (!missingPlan.missing.isEmpty()) {
-			appendAmounts(tooltip, PlannerText.tr("bookmark.chain.missing_items", "Missing Items:"), missingPlan.missing, ChatFormatting.RED);
+	private static void appendCraftTooltip(List<ClientTooltipComponent> tooltip, EmiFavoriteGroups.Group group) {
+		List<CraftStep> fullSteps = buildCraftSteps(group);
+		if (fullSteps.isEmpty()) {
+			if (group.craftingChain) {
+				appendAmounts(tooltip, PlannerText.tr("bookmark.chain.results", "Results:"),
+					EmiFavoriteGroups.calculatePlan(group, null).results, ChatFormatting.GRAY);
+			}
+			return;
 		}
-		List<AmountEntry> requiredCrafts = requiredCrafts(group, plan, missingPlan.steps);
-		if (!requiredCrafts.isEmpty()) {
-			appendAmounts(tooltip, PlannerText.tr("bookmark.chain.required_crafts", "Required Crafts:"), requiredCrafts, ChatFormatting.BLUE);
+
+		boolean missingOnly = EmiInput.isControlDown();
+		CraftPlan plan = craftPlan(fullSteps, craftInventory(fullSteps.get(0).recipe, EmiApi.getHandledScreen()), missingOnly);
+		tooltip.add(line(PlannerText.tr(missingOnly ? "bookmark.chain.top_up" : "bookmark.chain.full",
+			missingOnly ? "Craft missing · Ctrl + Shift + C" : "Craft all · Hold Ctrl to preview missing only"), ChatFormatting.AQUA));
+		if (plan.steps.isEmpty()) {
+			tooltip.add(ClientTooltipComponent.create(Component.translatable("emi.autocraft.stocked").withStyle(ChatFormatting.GREEN).getVisualOrderText()));
+			return;
 		}
+
+		// Use the very same batches as the job, including outputs produced earlier in the chain.
+		List<EmiRecipe> recipes = plan.steps.stream().map(step -> step.recipe).toList();
+		List<AmountEntry> results = new ArrayList<>();
+		List<AmountEntry> parts = new ArrayList<>();
+		for (CraftStep step : plan.steps) {
+			long perBatch = matchingOutputAmount(step.recipe, step.output);
+			long produced = safeMultiply(ceilDiv(step.amount, perBatch), perBatch);
+			var target = isIntermediateRecipe(step.recipe, recipes) ? parts : results;
+			target.add(new AmountEntry(step.output, produced));
+		}
+		appendAmounts(tooltip, PlannerText.tr("bookmark.chain.results", "Results:"), results, ChatFormatting.GRAY);
+		if (!parts.isEmpty()) {
+			appendAmounts(tooltip, PlannerText.tr("bookmark.chain.required_crafts", "Required Crafts:"), parts, ChatFormatting.BLUE);
+		}
+		appendAmounts(tooltip, PlannerText.tr("bookmark.chain.materials", "Materials needed:"),
+			missingMaterials(plan.steps, List.of()), ChatFormatting.GOLD);
+		if (plan.missing.isEmpty()) {
+			tooltip.add(line(PlannerText.tr("bookmark.chain.enough", "All materials available"), ChatFormatting.GREEN));
+		} else if (plan.missing.size() <= 3) {
+			tooltip.add(line(PlannerText.tr("bookmark.chain.missing_items", "Missing Items:"), ChatFormatting.RED));
+			for (AmountEntry entry : plan.missing) {
+				tooltip.add(line(displayAmount(entry) + " × " + ingredientName(entry.ingredient()), ChatFormatting.RED));
+			}
+		} else {
+			appendAmounts(tooltip, PlannerText.tr("bookmark.chain.missing_items", "Missing Items:"), plan.missing, ChatFormatting.RED);
+		}
+	}
+
+	private static long displayAmount(AmountEntry entry) {
+		return hasReusableOption(entry.ingredient()) ? 1L : Math.max(1L, entry.amount());
 	}
 
 	private static void appendAmounts(List<ClientTooltipComponent> tooltip, String title, List<AmountEntry> entries, ChatFormatting color) {
@@ -776,47 +882,6 @@ public final class FavoriteGroupSidebar {
 			return;
 		}
 		tooltip.add(new AmountGridTooltipComponent(entries));
-	}
-
-	private static List<AmountEntry> requiredCrafts(EmiFavoriteGroups.Group group, ChainPlan plan, List<CraftStep> missingSteps) {
-		LinkedHashMap<ResourceLocation, EmiRecipe> unique = new LinkedHashMap<>();
-		for (EmiFavorite favorite : group.members()) {
-			EmiRecipe recipe = favorite.getRecipe();
-			if (recipe != null && recipe.getId() != null && favorite.getRole() != Role.ITEM) {
-				unique.putIfAbsent(recipe.getId(), recipe);
-			}
-		}
-		List<EmiRecipe> recipes = new ArrayList<>(unique.values());
-		if (group.craftingChain) {
-			List<AmountEntry> result = new ArrayList<>();
-			for (CraftStep step : missingSteps) {
-				if (step.recipe == null || step.amount <= 0L || !isIntermediateRecipe(step.recipe, recipes)) {
-					continue;
-				}
-				result.add(new AmountEntry(normalized(step.output), step.amount));
-			}
-			return result;
-		}
-		List<AmountEntry> result = new ArrayList<>();
-		for (EmiRecipe recipe : craftingOrder(recipes)) {
-			if (plan.batchesFor(recipe) <= 0L || !isIntermediateRecipe(recipe, recipes)) {
-				continue;
-			}
-			EmiFavorite favorite = resultFavorite(group, recipe);
-			if (favorite != null && !favorite.isEmpty()) {
-				long amount = plan.requiredFavorites.getOrDefault(favorite, Math.max(1L, favorite.getAmount()));
-				result.add(new AmountEntry(normalized(favorite.getStack()), amount));
-				continue;
-			}
-			for (EmiStack output : recipe.getOutputs()) {
-				if (output != null && !output.isEmpty()) {
-					long amount = safeMultiply(Math.max(1L, output.getAmount()), plan.batchesFor(recipe));
-					result.add(new AmountEntry(normalized(output), amount));
-					break;
-				}
-			}
-		}
-		return result;
 	}
 
 	private static boolean isIntermediateRecipe(EmiRecipe recipe, List<EmiRecipe> recipes) {
@@ -907,7 +972,7 @@ public final class FavoriteGroupSidebar {
 				inventory = new EmiPlayerInventory(List.of());
 				inventory.inventory.clear();
 			}
-			return buildMissingCraftPlan(group, inventory, false).missing;
+			return craftPlan(buildCraftSteps(group), inventory.inventory.values(), true).missing;
 		}
 		ChainPlan plan = EmiFavoriteGroups.calculatePlan(group, null);
 		if (!missingOnly) {
@@ -942,65 +1007,44 @@ public final class FavoriteGroupSidebar {
 		return Math.max(0L, amount);
 	}
 
-	private static boolean craftItems(EmiFavoriteGroups.Group group) {
-		return startCraft(group, false);
-	}
-
-	private static boolean craftMissing(EmiFavoriteGroups.Group group) {
-		return startCraft(group, true);
-	}
-
-	private static boolean startCraft(EmiFavoriteGroups.Group group, boolean missingOnly) {
+	static void startCraft(EmiFavoriteGroups.Group group, boolean missingOnly) {
 		Minecraft client = Minecraft.getInstance();
 		if (!(client.screen instanceof AbstractContainerScreen<?> handled) || client.player == null) {
-			return false;
+			feedback("open_grid", ChatFormatting.RED);
+			return;
 		}
 		List<CraftStep> fullSteps = buildCraftSteps(group);
 		if (fullSteps.isEmpty()) {
-			return false;
+			feedback("empty_plan", ChatFormatting.RED);
+			return;
 		}
 		boolean meContext = isMeCraftContext(fullSteps.get(0).recipe, handled);
-		List<CraftStep> steps;
-		if (missingOnly && meContext) {
-			var handler = EmiRecipeFiller.getFirstValidHandler(fullSteps.get(0).recipe, (AbstractContainerScreen) handled);
-			if (handler == null) {
-				return false;
-			}
-			EmiPlayerInventory inventory = handler.getInventory((AbstractContainerScreen) handled);
-			steps = buildMissingCraftSteps(group, inventory);
-		} else if (missingOnly) {
-			steps = buildMissingCraftSteps(group, EmiPlayerInventory.of(client.player));
-		} else {
-			steps = fullSteps;
-		}
+		CraftPlan plan = craftPlan(fullSteps, craftInventory(fullSteps.get(0).recipe, handled), missingOnly);
+		if (reportMissing(plan.missing)) return;
+		List<CraftStep> steps = plan.steps;
 		if (steps.isEmpty()) {
-			return false;
-		}
-		if (meContext) {
-			for (CraftStep step : steps) {
-				if (firstHandler(step.recipe, handled) == null) {
-					return false;
-				}
-			}
-			cancelPullJob();
-			autoCraftJob = null;
-			meAutoCraftJob = new MeAutoCraftJob(group, missingOnly, handled, handled.getMenu().containerId, steps);
-			playSound();
-			return true;
+			feedback("stocked", ChatFormatting.GREEN);
+			return;
 		}
 		for (CraftStep step : steps) {
-			if (!canAutoCraft(step.recipe, handled)) {
-				return false;
+			if (meContext ? firstHandler(step.recipe, handled) == null : !canAutoCraft(step.recipe, handled)) {
+				feedback("unsupported", ChatFormatting.RED, ingredientName(step.output));
+				return;
 			}
 		}
 		cancelPullJob();
-		meAutoCraftJob = null;
-		autoCraftJob = new AutoCraftJob(group, missingOnly, handled, handled.getMenu().containerId, steps);
+		int syncId = handled.getMenu().containerId;
+		meAutoCraftJob = meContext ? new MeAutoCraftJob(group, missingOnly, handled, syncId, steps) : null;
+		autoCraftJob = meContext ? null : new AutoCraftJob(group, missingOnly, handled, syncId, steps);
+		AutoCraftTutorial.started(group, missingOnly);
 		playSound();
-		return true;
 	}
 
 	public static void tick() {
+		AutoCraftTutorial.tick(autoCraftJob != null || meAutoCraftJob != null);
+		if (notice != null && (notice.screen != Minecraft.getInstance().screen || Util.getMillis() >= notice.until)) {
+			notice = null;
+		}
 		if (meAutoCraftJob != null) {
 			tickMeAutoCraftJob();
 			return;
@@ -1026,68 +1070,66 @@ public final class FavoriteGroupSidebar {
 		}
 		CraftStep step = job.steps.get(job.index);
 		long available = available(step.output);
-		if (step.target < 0L) {
-			step.target = safeAdd(available, step.amount);
-		}
-		if (available >= step.target) {
+		if (step.target >= 0L && available >= step.target) {
 			advance(job);
-			return;
+			if (autoCraftJob == null) return;
+			// The previous result is in inventory. Start the next recipe on this tick.
+			step = job.steps.get(job.index);
+			available = available(step.output);
+		}
+		if (step.target < 0L) {
+			feedback("progress", ChatFormatting.AQUA, job.index + 1, job.steps.size(), ingredientName(step.output));
+			step.target = safeAdd(available, step.amount);
 		}
 		if (step.phase == 1) {
 			Slot output = outputSlot(step.recipe, handled);
 			if (output != null && !output.getItem().isEmpty() && matchesOutput(step.output, EmiStack.of(output.getItem()))) {
-				long shown = Math.max(1L, output.getItem().getCount());
-				if (step.outputPerBatch <= 0L) {
-					step.outputPerBatch = step.pendingBatches == 1 ? shown : Math.max(1L, shown / Math.max(1, step.pendingBatches));
-				}
+				// The output slot shows one craft even if several batches are on the grid.
+				step.outputPerBatch = Math.max(1L, output.getItem().getCount());
 				if (takeOutput(step.recipe, handled)) {
 					step.phase = 2;
 					step.pendingTicks = 0;
-					job.waitTicks = 1;
 					return;
 				}
 			}
 			step.pendingTicks++;
 			if (step.pendingTicks >= 40) {
+				feedback("timeout", ChatFormatting.RED, ingredientName(step.output));
 				autoCraftJob = null;
 			}
 			return;
 		}
 		if (step.phase == 2) {
 			if (available > step.pendingAvailable) {
-				long produced = available - step.pendingAvailable;
-				if (step.outputPerBatch <= 0L) {
-					step.outputPerBatch = Math.max(1L, produced / Math.max(1, step.pendingBatches));
-				}
 				step.phase = 0;
 				step.pendingTicks = 0;
 				step.failures = 0;
-				if (available >= step.target) {
-					advance(job);
-				} else {
-					job.waitTicks = 1;
-				}
+				// A partial batch can arrive in more than one slot update.
+				job.waitTicks = 1;
 				return;
 			}
 			step.pendingTicks++;
 			if (step.pendingTicks >= 40) {
+				feedback("timeout", ChatFormatting.RED, ingredientName(step.output));
 				autoCraftJob = null;
 			}
 			return;
 		}
 		long missing = Math.max(1L, step.target - available);
+		if (step.outputPerBatch <= 0L && handled.getMenu() instanceof CraftingMenu) {
+			step.outputPerBatch = matchingOutputAmount(step.recipe, step.output);
+		}
 		long batches = step.outputPerBatch > 0L ? ceilDiv(missing, step.outputPerBatch) : 1L;
 		int amount = (int) Math.min(Integer.MAX_VALUE, Math.max(1L, batches));
 		if (performFill(step.recipe, handled, amount)) {
 			step.phase = 1;
 			step.pendingAvailable = available;
-			step.pendingBatches = amount;
 			step.pendingTicks = 0;
-			job.waitTicks = 2;
 			return;
 		}
 		step.failures++;
 		if (step.failures >= 3) {
+			reportFillFailure(step, handled, missing);
 			autoCraftJob = null;
 		} else {
 			job.waitTicks = 2;
@@ -1117,6 +1159,7 @@ public final class FavoriteGroupSidebar {
 		CraftStep step = job.steps.get(job.index);
 		long available = available(step.output);
 		if (step.target < 0L) {
+			feedback("progress", ChatFormatting.AQUA, job.index + 1, job.steps.size(), ingredientName(step.output));
 			step.target = safeAdd(available, step.amount);
 		}
 		if (step.phase == 2) {
@@ -1149,6 +1192,7 @@ public final class FavoriteGroupSidebar {
 
 			step.pendingTicks++;
 			if (step.pendingTicks >= 100) {
+				feedback("timeout", ChatFormatting.RED, ingredientName(step.output));
 				meAutoCraftJob = null;
 			}
 			return;
@@ -1176,6 +1220,7 @@ public final class FavoriteGroupSidebar {
 		}
 		step.failures++;
 		if (step.failures >= 3) {
+			reportFillFailure(step, handled, missing);
 			meAutoCraftJob = null;
 		} else {
 			job.waitTicks = 2;
@@ -1231,6 +1276,7 @@ public final class FavoriteGroupSidebar {
 	private static void tickMeGridSettle(MeAutoCraftJob job, CraftStep step, AbstractContainerScreen<?> handled) {
 		step.settleTicks++;
 		if (step.settleTicks >= ME_GRID_SETTLE_LIMIT) {
+			feedback("grid_busy", ChatFormatting.RED);
 			meAutoCraftJob = null;
 			return;
 		}
@@ -1343,6 +1389,7 @@ public final class FavoriteGroupSidebar {
 		job.index++;
 		job.waitTicks = 1;
 		if (job.index >= job.steps.size()) {
+			AutoCraftTutorial.finished(job.group);
 			meAutoCraftJob = null;
 		}
 	}
@@ -1363,7 +1410,7 @@ public final class FavoriteGroupSidebar {
 					EmiCraftContext.Type.CRAFTABLE, EmiCraftContext.Destination.INVENTORY, contextAmount);
 			boolean crafted;
 			if (ae2Handler) {
-				crafted = handler.craft(recipe, context);
+				crafted = EmiRecipeFiller.transfer(handler, recipe, context);
 			} else if (handler instanceof StandardRecipeHandler standard) {
 				List<ItemStack> stacks = EmiRecipeFiller.getStacks(standard, recipe, (AbstractContainerScreen) handled, contextAmount);
 				if (stacks == null) {
@@ -1371,7 +1418,7 @@ public final class FavoriteGroupSidebar {
 				}
 				crafted = standard.craft(recipe, context);
 			} else {
-				crafted = handler.craft(recipe, context);
+				crafted = EmiRecipeFiller.transfer(handler, recipe, context);
 			}
 			if (!crafted) {
 				break;
@@ -1900,8 +1947,8 @@ public final class FavoriteGroupSidebar {
 
 	private static void advance(AutoCraftJob job) {
 		job.index++;
-		job.waitTicks = 1;
 		if (job.index >= job.steps.size()) {
+			AutoCraftTutorial.finished(job.group);
 			autoCraftJob = null;
 		}
 	}
@@ -1964,32 +2011,45 @@ public final class FavoriteGroupSidebar {
 		return steps;
 	}
 
-	private static List<CraftStep> buildMissingCraftSteps(EmiFavoriteGroups.Group group, EmiPlayerInventory inventory) {
-		return buildMissingCraftPlan(group, inventory, true).steps;
+	@SuppressWarnings({"rawtypes", "unchecked"})
+	private static Iterable<EmiStack> craftInventory(EmiRecipe first, AbstractContainerScreen<?> screen) {
+		if (screen != null) {
+			var handler = EmiRecipeFiller.getFirstValidHandler(first, (AbstractContainerScreen) screen);
+			// A picked-up stack is included by EmiPlayerInventory, but is not a source for getStacks().
+			if (handler instanceof StandardRecipeHandler standard && !isMeCraftContext(first, screen)) {
+				List<Slot> slots = standard.getInputSources(screen.getMenu());
+				return slots.stream().map(Slot::getItem).filter(stack -> !stack.isEmpty()).map(EmiStack::of).toList();
+			}
+			if (handler != null) {
+				var inventory = handler.getInventory((AbstractContainerScreen) screen);
+				if (inventory != null) return inventory.inventory.values();
+			}
+		}
+		var player = Minecraft.getInstance().player;
+		var inventory = player == null ? EmiScreenManager.lastPlayerInventory : EmiPlayerInventory.of(player);
+		return inventory == null ? List.of() : inventory.inventory.values();
 	}
 
-	private static MissingCraftPlan buildMissingCraftPlan(EmiFavoriteGroups.Group group, EmiPlayerInventory inventory, boolean strict) {
-		LinkedHashMap<ResourceLocation, EmiRecipe> unique = new LinkedHashMap<>();
-		for (EmiFavorite favorite : group.members()) {
-			EmiRecipe recipe = favorite.getRecipe();
-			if (recipe != null && recipe.getId() != null && favorite.getRole() != Role.ITEM) {
-				unique.putIfAbsent(recipe.getId(), recipe);
-			}
+	// Execute the fixed job on a private ledger. Starting empty gives the total bill of
+	// materials; starting with the actual inventory gives the shortfall for Craft All.
+	private static List<AmountEntry> missingMaterials(List<CraftStep> steps, Iterable<EmiStack> inventory) {
+		MissingCraftPlanner planner = new MissingCraftPlanner(List.of(), inventory);
+		for (CraftStep step : steps) {
+			long perBatch = matchingOutputAmount(step.recipe, step.output);
+			long batches = ceilDiv(step.amount, perBatch);
+			planner.plan(step.recipe, batches);
+			planner.inventory.addMatchingOutput(step.recipe, step.output, safeMultiply(perBatch, batches));
 		}
-		if (unique.isEmpty()) {
-			return MissingCraftPlan.EMPTY;
+		return planner.missingEntries();
+	}
+
+	private static CraftPlan craftPlan(List<CraftStep> fullSteps, Iterable<EmiStack> inventory, boolean missingOnly) {
+		if (!missingOnly) {
+			return new CraftPlan(fullSteps, missingMaterials(fullSteps, inventory));
 		}
-		List<CraftStep> fullSteps = buildCraftSteps(group);
-		if (fullSteps.isEmpty()) {
-			return MissingCraftPlan.EMPTY;
-		}
-		List<EmiRecipe> recipes = new ArrayList<>();
-		for (CraftStep step : fullSteps) {
-			if (step.recipe != null && step.recipe.getId() != null) {
-				recipes.add(step.recipe);
-			}
-		}
-		MissingCraftPlanner planner = new MissingCraftPlanner(recipes, inventory, strict);
+		// Only Craft Missing is allowed to skip a scheduled output already in stock.
+		List<EmiRecipe> recipes = fullSteps.stream().map(step -> step.recipe).toList();
+		MissingCraftPlanner planner = new MissingCraftPlanner(recipes, inventory);
 		for (EmiRecipe root : rootRecipes(recipes)) {
 			CraftStep full = stepFor(fullSteps, root);
 			if (full == null || full.amount <= 0L) {
@@ -2001,30 +2061,35 @@ public final class FavoriteGroupSidebar {
 			}
 			long perBatch = matchingOutputAmount(root, full.output);
 			long batches = ceilDiv(remaining, perBatch);
-			if (!planner.plan(root, batches) && strict) {
-				return MissingCraftPlan.EMPTY;
-			}
+			planner.plan(root, batches);
 			long extra = safeMultiply(perBatch, batches) - remaining;
 			if (extra > 0L) {
 				planner.inventory.addMatchingOutput(root, full.output, extra);
 			}
 		}
 		List<CraftStep> steps = new ArrayList<>();
-		for (EmiRecipe recipe : craftingOrder(recipes)) {
-			long batches = planner.batches.getOrDefault(recipe.getId(), 0L);
-			if (batches <= 0L) {
-				continue;
-			}
-			EmiIngredient output = recipeOutput(group, recipe);
-			if (output == null || output.isEmpty()) {
-				continue;
-			}
-			long amount = safeMultiply(matchingOutputAmount(recipe, output), batches);
-			if (amount > 0L) {
-				steps.add(new CraftStep(recipe, output, amount));
-			}
+		for (CraftStep full : fullSteps) {
+			long batches = planner.batches.getOrDefault(full.recipe.getId(), 0L);
+			if (batches <= 0L) continue;
+			long amount = safeMultiply(matchingOutputAmount(full.recipe, full.output), batches);
+			steps.add(new CraftStep(full.recipe, full.output, amount));
 		}
-		return new MissingCraftPlan(List.copyOf(steps), planner.missingEntries());
+		return new CraftPlan(List.copyOf(steps), planner.missingEntries());
+	}
+
+	private static boolean reportMissing(List<AmountEntry> missing) {
+		if (missing.isEmpty()) return false;
+		AmountEntry entry = missing.get(0);
+		feedback("missing", ChatFormatting.RED, displayAmount(entry), ingredientName(entry.ingredient()));
+		return true;
+	}
+
+	private static void reportFillFailure(CraftStep step, AbstractContainerScreen<?> handled, long remaining) {
+		// Stock can change while a job is running. Recheck only the unfinished part of this step.
+		var rest = new CraftStep(step.recipe, step.output, remaining);
+		if (!reportMissing(missingMaterials(List.of(rest), craftInventory(step.recipe, handled)))) {
+			feedback("fill_failed", ChatFormatting.RED, ingredientName(step.output));
+		}
 	}
 
 	private static List<EmiRecipe> rootRecipes(List<EmiRecipe> recipes) {
@@ -2071,19 +2136,6 @@ public final class FavoriteGroupSidebar {
 			}
 		}
 		return null;
-	}
-
-	private static EmiIngredient recipeOutput(EmiFavoriteGroups.Group group, EmiRecipe recipe) {
-		EmiFavorite favorite = resultFavorite(group, recipe);
-		if (favorite != null && !favorite.isEmpty()) {
-			return normalized(favorite.getStack());
-		}
-		for (EmiStack output : recipe.getOutputs()) {
-			if (output != null && !output.isEmpty()) {
-				return normalized(output);
-			}
-		}
-		return EmiStack.EMPTY;
 	}
 
 	private static long matchingOutputAmount(EmiRecipe recipe, EmiIngredient ingredient) {
@@ -2169,7 +2221,7 @@ public final class FavoriteGroupSidebar {
 	}
 
 	@SuppressWarnings({"rawtypes", "unchecked"})
-	private static boolean canAutoCraft(EmiRecipe recipe, AbstractContainerScreen<?> handled) {
+	static boolean canAutoCraft(EmiRecipe recipe, AbstractContainerScreen<?> handled) {
 		return EmiRecipeFiller.getFirstValidHandler(recipe, (AbstractContainerScreen) handled) != null && outputSlot(recipe, handled) != null;
 	}
 
@@ -2179,22 +2231,27 @@ public final class FavoriteGroupSidebar {
 		if (handler == null) {
 			return false;
 		}
+		if (handled.getMenu() instanceof CraftingMenu && handler.getClass() == CraftingRecipeHandler.class) {
+			StandardRecipeHandler standard = (StandardRecipeHandler) handler;
+			List<ItemStack> stacks = EmiRecipeFiller.getOrderStacks(standard, recipe, (AbstractContainerScreen) handled, amount);
+			if (stacks == null) return false;
+			if (!EmiClient.onServer) {
+				return EmiRecipeFiller.clientFill(standard, recipe, (AbstractContainerScreen) handled, stacks, EmiCraftContext.Destination.NONE);
+			}
+			// GTO can update the result after the fill packet returns. Wait for the actual slot.
+			EmiClient.sendFillRecipe(standard, (AbstractContainerScreen) handled, handled.getMenu().containerId, 0, stacks, recipe);
+			return true;
+		}
 		EmiPlayerInventory inventory = handler.getInventory((AbstractContainerScreen) handled);
 		EmiCraftContext context = new EmiCraftContext((AbstractContainerScreen) handled, inventory,
 				EmiCraftContext.Type.CRAFTABLE, EmiCraftContext.Destination.NONE, amount);
 
 		if (handler instanceof StandardRecipeHandler standard) {
 			List<ItemStack> stacks = EmiRecipeFiller.getStacks(standard, recipe, (AbstractContainerScreen) handled, amount);
-			if (stacks == null) {
-				return false;
-			}
-			return standard.craft(recipe, context);
+			return stacks != null && standard.craft(recipe, context);
 		}
 
-		if (!handler.canCraft(recipe, context)) {
-			return false;
-		}
-		return handler.craft(recipe, context);
+		return handler.canCraft(recipe, context) && EmiRecipeFiller.transfer(handler, recipe, context);
 	}
 
 	private static boolean pullFromSlot(AbstractContainerScreen<?> handled, Slot source, long remaining) {
@@ -2719,7 +2776,7 @@ public final class FavoriteGroupSidebar {
 	}
 
 	private static final class GroupHeaderTooltipComponent implements EmiTooltipComponent {
-		private static final Component ALT = EmiPort.literal("[alt]").withStyle(ChatFormatting.YELLOW);
+		private static final Component ALT = Component.translatable("emi.autocraft.group_alt").withStyle(ChatFormatting.GRAY);
 
 		private static Component title() {
 			return EmiPort.literal(PlannerText.tr("bookmark.group.title", "Bookmarks Group")).withStyle(ChatFormatting.WHITE);
@@ -2761,7 +2818,7 @@ public final class FavoriteGroupSidebar {
 					break;
 				}
 				EmiIngredient ingredient = displayIngredient(entry);
-				long amount = hasReusableOption(entry.ingredient()) ? 1L : Math.max(1L, entry.amount());
+				long amount = displayAmount(entry);
 				Component amountText = amountText(ingredient, amount);
 				int iconWidth = 16 + EmiRenderHelper.getAmountOverflow(amountText);
 				if (x > 0 && x + iconWidth > WRAP_WIDTH) {
@@ -2857,9 +2914,7 @@ public final class FavoriteGroupSidebar {
 	private record MePullEntry(long serial, long storedAmount, ItemStack stack) {
 	}
 
-	private record MissingCraftPlan(List<CraftStep> steps, List<AmountEntry> missing) {
-		private static final MissingCraftPlan EMPTY = new MissingCraftPlan(List.of(), List.of());
-	}
+	private record CraftPlan(List<CraftStep> steps, List<AmountEntry> missing) {}
 
 	private static final class MeAutoCraftJob {
 		private final EmiFavoriteGroups.Group group;
@@ -2901,23 +2956,21 @@ public final class FavoriteGroupSidebar {
 	private static final class MissingCraftPlanner {
 		private final List<EmiRecipe> recipes;
 		private final InventoryLedger inventory;
-		private final boolean strict;
 		private final LinkedHashMap<ResourceLocation, Long> batches = new LinkedHashMap<>();
 		private final LinkedHashMap<EmiIngredient, Long> missing = new LinkedHashMap<>();
 		private final Set<ResourceLocation> path = new HashSet<>();
 
-		private MissingCraftPlanner(List<EmiRecipe> recipes, EmiPlayerInventory inventory, boolean strict) {
+		private MissingCraftPlanner(List<EmiRecipe> recipes, Iterable<EmiStack> inventory) {
 			this.recipes = recipes;
 			this.inventory = new InventoryLedger(inventory);
-			this.strict = strict;
 		}
 
-		private boolean plan(EmiRecipe recipe, long amount) {
+		private void plan(EmiRecipe recipe, long amount) {
 			if (recipe == null || recipe.getId() == null || amount <= 0L) {
-				return true;
+				return;
 			}
 			if (!path.add(recipe.getId())) {
-				return !strict;
+				return;
 			}
 			try {
 				Set<ToolInstance> reservedTools = new HashSet<>();
@@ -2935,21 +2988,12 @@ public final class FavoriteGroupSidebar {
 					}
 					EmiRecipe producer = findProducer(recipes, input, recipe);
 					if (producer == null || producer.getId() == null || path.contains(producer.getId())) {
-						if (strict) {
-							return false;
-						}
 						addMissing(input, remaining);
 						continue;
 					}
 					long perBatch = matchingOutputAmount(producer, input);
 					long producerBatches = ceilDiv(remaining, perBatch);
-					if (!plan(producer, producerBatches)) {
-						if (strict) {
-							return false;
-						}
-						addMissing(input, remaining);
-						continue;
-					}
+					plan(producer, producerBatches);
 					long extra = safeMultiply(perBatch, producerBatches) - remaining;
 					if (extra > 0L) {
 						inventory.addMatchingOutput(producer, input, extra);
@@ -2959,7 +3003,6 @@ public final class FavoriteGroupSidebar {
 				path.remove(recipe.getId());
 			}
 			batches.merge(recipe.getId(), amount, FavoriteGroupSidebar::safeAdd);
-			return true;
 		}
 
 		private void addMissing(EmiIngredient ingredient, long amount) {
@@ -2991,11 +3034,11 @@ public final class FavoriteGroupSidebar {
 		private final List<LedgerEntry> entries = new ArrayList<>();
 		private final List<ToolInstance> tools = new ArrayList<>();
 
-		private InventoryLedger(EmiPlayerInventory inventory) {
+		private InventoryLedger(Iterable<EmiStack> inventory) {
 			if (inventory == null) {
 				return;
 			}
-			for (EmiStack stack : inventory.inventory.values()) {
+			for (EmiStack stack : inventory) {
 				if (stack != null && !stack.isEmpty() && stack.getAmount() > 0L) {
 					addStack(stack, stack.getAmount());
 				}

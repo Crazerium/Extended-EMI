@@ -46,6 +46,7 @@ import dev.emi.emi.runtime.EmiHistory;
 import dev.emi.emi.runtime.EmiLog;
 import dev.emi.emi.screen.widget.ResolutionButtonWidget;
 import dev.emi.emi.screen.widget.SizedButtonWidget;
+import dev.emi.emi.widget.RecipeOverlayButtonWidget;
 
 public class RecipeScreen extends Screen {
 	private static final ResourceLocation TEXTURE = EmiPort.id("emi", "textures/gui/background.png");
@@ -264,6 +265,9 @@ public class RecipeScreen extends Screen {
 			try {
 				for (Widget widget : group.widgets) {
 					widget.render(context.raw(), mx, my, delta);
+					if (AutoCraftTutorial.highlightWidget(this, group.recipe, widget)) {
+						AutoCraftTutorial.highlight(raw, widget.getBounds());
+					}
 				}
 			} catch (Throwable e) {
 				EmiLog.error("Error rendering widget", e);
@@ -491,6 +495,10 @@ public class RecipeScreen extends Screen {
 								pressedSlot = widget;
 							}
 						} else {
+							if (widget instanceof RecipeOverlayButtonWidget && button == 0
+									&& AutoCraftTutorial.saveBookmark(this, group.recipe)) {
+								return true;
+							}
 							if (widget.mouseClicked(ox, oy, button)) {
 								return true;
 							}
@@ -530,6 +538,10 @@ public class RecipeScreen extends Screen {
 					int ox = ((int) mouseX) - group.x();
 					int oy = ((int) mouseY) - group.y();
 					if (slot.getBounds().contains(ox, oy)) {
+						if (button == 0 && AutoCraftTutorial.openComponent(this, slot)) {
+							pressedSlot = null;
+							return true;
+						}
 						if (slot.mouseClicked(ox, oy, button)) {
 							return true;
 						}

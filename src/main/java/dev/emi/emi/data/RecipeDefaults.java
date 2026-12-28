@@ -4,6 +4,9 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.TagKey;
+import net.minecraft.util.GsonHelper;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.gson.JsonArray;
@@ -15,6 +18,7 @@ import dev.emi.emi.api.recipe.EmiRecipeManager;
 import dev.emi.emi.api.recipe.EmiResolutionRecipe;
 import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.serializer.EmiIngredientSerializer;
+import dev.emi.emi.api.stack.TagEmiIngredient;
 
 public class RecipeDefaults {
 	public final List<ResourceLocation> added = Lists.newArrayList();
@@ -71,13 +75,29 @@ public class RecipeDefaults {
 			}
 		}
 		for (Tag t : tags) {
-			EmiIngredient tag = EmiIngredientSerializer.getDeserialized(t.tag);
-			EmiIngredient stack = EmiIngredientSerializer.getDeserialized(t.stack);
-			if (!tag.isEmpty() && !stack.isEmpty() && stack.getEmiStacks().size() == 1 && tag.getEmiStacks().containsAll(stack.getEmiStacks())) {
-				map.put(tag, new EmiResolutionRecipe(tag, stack.getEmiStacks().get(0)));
-			}
+			putTag(map, t.tag, t.stack);
 		}
 		return map;
+	}
+
+	public static void putTag(Map<EmiIngredient, EmiRecipe> recipes, JsonElement key, JsonElement value) {
+		EmiIngredient tag = EmiIngredientSerializer.getDeserialized(key);
+		if (!tag.isEmpty() && GsonHelper.isStringValue(key) && key.getAsString().startsWith("#item:")) {
+			// The normal ingredient factory groups items by content. For a saved preference the
+			// original key matters, even when two tags have identical members or just one item.
+			ResourceLocation id = ResourceLocation.tryParse(key.getAsString().substring("#item:".length()));
+			if (id == null) {
+				return;
+			}
+			var raw = TagKey.create(Registries.ITEM, id);
+			if (!(tag instanceof TagEmiIngredient named && named.key.equals(raw))) {
+				tag = new TagEmiIngredient(raw, tag.getEmiStacks(), 1);
+			}
+		}
+		EmiIngredient stack = EmiIngredientSerializer.getDeserialized(value);
+		if (!tag.isEmpty() && !stack.isEmpty() && stack.getEmiStacks().size() == 1 && tag.getEmiStacks().containsAll(stack.getEmiStacks())) {
+			recipes.put(tag, new EmiResolutionRecipe(tag, stack.getEmiStacks().get(0)));
+		}
 	}
 
 	public static record Resolution(ResourceLocation recipe, List<JsonElement> stacks) {

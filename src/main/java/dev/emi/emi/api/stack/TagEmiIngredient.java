@@ -79,7 +79,10 @@ public class TagEmiIngredient implements EmiIngredient {
 
 	@Override
 	public EmiIngredient copy() {
-		EmiIngredient stack = new TagEmiIngredient(tagKey, amount);
+		// Equivalent tags can share one entry in the EMI index. Preserve explicitly supplied
+		// members when normalizing a tree node, even if this key is absent from the index.
+		EmiIngredient stack = stacks.isEmpty() ? new TagEmiIngredient(tagKey, amount)
+			: new TagEmiIngredient(tagKey, stacks.stream().map(EmiStack::copy).toList(), amount);
 		stack.setChance(chance);
 		return stack;
 	}

@@ -221,6 +221,16 @@ public class EmiReloadManager {
 							}
 						}
 					}
+					// GTOLib replaces EmiRecipes.bake() and reads GTOCore's asynchronous recipe set.
+					if (EmiForgePlatform.isModLoaded("gtocore") && !GtoRecipeCompat.awaitRecipes(() -> restart || clear)) {
+						if (!restart && !clear) {
+							status = -1;
+						}
+						continue;
+					}
+					if (restart) {
+						continue;
+					}
 					step(EmiPort.literal("Baking recipes"), 15_000);
 					EmiRecipes.bake();
 					BoM.reload();

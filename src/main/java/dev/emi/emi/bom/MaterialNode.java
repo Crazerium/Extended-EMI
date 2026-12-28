@@ -101,7 +101,11 @@ public class MaterialNode {
 		}
 		this.children = Lists.newArrayList();
 		outer:
-		for (EmiIngredient i : recipe.getInputs()) {
+		for (EmiIngredient input : recipe.getInputs()) {
+			EmiIngredient i = IngredientChoices.refreshEmptyTags(input);
+			if (i.isEmpty()) {
+				continue;
+			}
 			EmiStack remainder = EmiStack.EMPTY;
 			if (i.getEmiStacks().size() == 1) {
 				remainder = i.getEmiStacks().get(0).getRemainder();
@@ -113,11 +117,9 @@ public class MaterialNode {
 					continue outer;
 				}
 			}
-			if (!i.isEmpty()) {
-				MaterialNode node = new MaterialNode(i);
-				node.consumeChance = i.getChance();
-				children.add(node);
-			}
+			MaterialNode node = new MaterialNode(i);
+			node.consumeChance = i.getChance();
+			children.add(node);
 		}
 	}
 }

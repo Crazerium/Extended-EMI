@@ -49,7 +49,7 @@ public class RecipeDisplay {
 			if (EmiConfig.recipeTreeButton) {
 				rightButtons.add(ButtonType.TREE);
 			}
-			if (EmiConfig.recipeDefaultButton) {
+			if (EmiConfig.recipeDefaultButton || AutoCraftTutorial.needsHeart(recipe)) {
 				rightButtons.add(ButtonType.DEFAULT);
 			}
 		}

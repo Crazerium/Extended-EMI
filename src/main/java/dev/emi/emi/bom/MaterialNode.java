@@ -9,6 +9,7 @@ import com.google.common.collect.Lists;
 import dev.emi.emi.api.recipe.EmiRecipe;
 import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
+import dev.emi.emi.platform.forge.GtoRecipeInputs;
 
 public class MaterialNode {
 	public final EmiIngredient ingredient;
@@ -101,7 +102,7 @@ public class MaterialNode {
 		}
 		this.children = Lists.newArrayList();
 		outer:
-		for (EmiIngredient input : recipe.getInputs()) {
+		for (EmiIngredient input : GtoRecipeInputs.inputs(recipe)) {
 			EmiIngredient i = IngredientChoices.refreshEmptyTags(input);
 			if (i.isEmpty()) {
 				continue;

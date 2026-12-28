@@ -8,23 +8,8 @@ import dev.emi.emi.EmiPort;
 
 public final class GtoRecipeCompat {
 	private static final long TIMEOUT_MS = 120_000;
-	private static volatile Throwable clientInitFailure;
 
 	private GtoRecipeCompat() {
-	}
-
-	// Data.getThrowable() only covers commonInit(). Preserve failures from the later client-only stages too.
-	public static Runnable monitorClientInit(Runnable task) {
-		clientInitFailure = null;
-		return () -> {
-			try {
-				task.run();
-			} catch (Throwable error) {
-				clientInitFailure = error;
-				EmiLog.error("GTOCore Data.clientInit() failed while preparing client recipes", error);
-				throw error;
-			}
-		};
 	}
 
 	// Only called on EMI's reload worker. GTOCore 0.5.6 publishes this field once, at the end of Data.clientInit().
@@ -35,15 +20,13 @@ public final class GtoRecipeCompat {
 			if (recipes.getVolatile() != null) {
 				return true;
 			}
+			// GTO exposes commonInit failures through getThrowable(). If later client work
+			// fails without publishing its set, the timeout still prevents a null bake.
 			var failure = Class.forName("com.gtocore.data.Data").getMethod("getThrowable");
 			long start = System.nanoTime();
 			boolean waiting = false;
 			while (recipes.getVolatile() == null) {
 				if (cancelled.getAsBoolean()) {
-					return false;
-				}
-				if (clientInitFailure != null) {
-					EmiReloadLog.warn("GTOCore did not publish EMI_RECIPES. See the earlier Data.clientInit() error.");
 					return false;
 				}
 				if (failure.invoke(null) instanceof Throwable cause) {

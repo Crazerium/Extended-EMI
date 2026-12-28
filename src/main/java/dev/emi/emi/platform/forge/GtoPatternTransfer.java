@@ -12,20 +12,21 @@ import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.widget.WidgetHolder;
 import dev.emi.emi.runtime.EmiLog;
 
-/** Some GTO clients load GTEMIRecipe and GTEmiEncodingHelper without the optional EMI mixins. */
+/** Apply EMI choices at AE2 encoding time, after GTO has arranged its input slots. */
 public final class GtoPatternTransfer {
 	private GtoPatternTransfer() {
 	}
 
 	public static List<List<?>> resolve(@Nullable EmiRecipe recipe, List<List<?>> encoded) {
-		if (recipe == null || !recipe.getClass().getName().equals("com.gtocore.integration.emi.GTEMIRecipe")) {
+		if (!GtoRecipeInputs.supports(recipe)) {
 			return encoded;
 		}
 		// GTO 0.5.6 keeps one list per input, including empty lists. Shift/Ctrl can prepend
 		// catalysts or a single virtual provider. AE2 removes empty slots after this point.
-		var inputs = recipe.getInputs();
+		var displayed = recipe.getInputs();
+		var inputs = GtoRecipeInputs.inputs(recipe);
 		int offset = encoded.size() - inputs.size();
-		List<EmiIngredient> catalysts = offset > 0 ? recipe.getCatalysts() : List.of();
+		List<EmiIngredient> catalysts = offset > 0 ? GtoRecipeInputs.catalysts(recipe) : List.of();
 		if (offset != 0 && offset != Math.max(1, catalysts.size())) {
 			return encoded;
 		}
@@ -35,7 +36,8 @@ public final class GtoPatternTransfer {
 			for (int i = 0; i < inputs.size(); i++) {
 				EmiIngredient input = inputs.get(i);
 				EmiIngredient resolved = EmiPatternInputs.narrow(input);
-				if (resolved == input) {
+				// The restored choices can differ even without a saved preference.
+				if (resolved == displayed.get(i)) {
 					continue;
 				}
 				if (convert == null) {
@@ -67,6 +69,7 @@ public final class GtoPatternTransfer {
 			List<List<?>> slots) throws ReflectiveOperationException {
 		// Let GTO encode just the changed catalysts. Its public ofInputs handles both real
 		// items (Shift) and marked virtual providers (Ctrl), including their NBT.
+		var displayed = recipe.getCatalysts();
 		var changed = new ArrayList<Integer>();
 		var view = new BasicEmiRecipe(recipe.getCategory(), recipe.getId(), 0, 0) {
 			@Override
@@ -76,7 +79,7 @@ public final class GtoPatternTransfer {
 		for (int i = 0; i < catalysts.size(); i++) {
 			EmiIngredient catalyst = catalysts.get(i);
 			EmiIngredient resolved = EmiPatternInputs.narrow(catalyst);
-			if (resolved != catalyst) {
+			if (resolved != displayed.get(i)) {
 				changed.add(i);
 				view.getCatalysts().add(resolved);
 			}

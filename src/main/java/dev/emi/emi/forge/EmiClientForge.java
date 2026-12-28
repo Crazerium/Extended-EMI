@@ -8,6 +8,7 @@ import dev.emi.emi.api.EmiApi;
 import dev.emi.emi.data.EmiData;
 import dev.emi.emi.network.EmiNetwork;
 import dev.emi.emi.EmiClient;
+import dev.emi.emi.platform.forge.GtoMultiblockCache;
 import dev.emi.emi.registry.EmiTags;
 import dev.emi.emi.runtime.EmiDrawContext;
 import dev.emi.emi.runtime.EmiReloadManager;
@@ -79,6 +80,8 @@ public class EmiClientForge {
 
 	@SubscribeEvent
 	public static void registerResourceReloaders(RegisterClientReloadListenersEvent event) {
+		// Forge has registered machines here, but has not started GTO's parallel common setup yet.
+		GtoMultiblockCache.check();
 		EmiData.init(reloader -> event.registerReloadListener(reloader));
 	}
 

@@ -41,6 +41,7 @@ import dev.emi.emi.bom.MaterialNode;
 import dev.emi.emi.bom.MaterialTree;
 import dev.emi.emi.bom.ProgressState;
 import dev.emi.emi.planner.PlannerText;
+import dev.emi.emi.platform.forge.GtoRecipeInputs;
 import dev.emi.emi.runtime.EmiBookmarkTreePersistence;
 import dev.emi.emi.runtime.EmiCraftingToolCompat;
 import dev.emi.emi.runtime.EmiDrawContext;
@@ -511,7 +512,7 @@ public class BookmarkTreeScreen extends Screen {
 			}
 		}
 		for (EmiRecipe consumer : recipes) {
-			for (EmiIngredient input : consumer.getInputs()) {
+			for (EmiIngredient input : GtoRecipeInputs.inputs(consumer)) {
 				if (input == null || input.isEmpty()) {
 					continue;
 				}
@@ -537,7 +538,7 @@ public class BookmarkTreeScreen extends Screen {
 				if (sameRecipe(candidate, other)) {
 					continue;
 				}
-				for (EmiIngredient input : other.getInputs()) {
+				for (EmiIngredient input : GtoRecipeInputs.inputs(other)) {
 					if (acceptsAnyOutput(input, candidate)) {
 						consumed = true;
 						break;

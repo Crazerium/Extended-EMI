@@ -18,6 +18,7 @@ import dev.emi.emi.api.stack.EmiStack;
 import dev.emi.emi.bom.BoM;
 import dev.emi.emi.bom.MaterialNode;
 import dev.emi.emi.bom.MaterialTree;
+import dev.emi.emi.platform.forge.GtoRecipeInputs;
 import dev.emi.emi.runtime.EmiFavorite.Role;
 import dev.emi.emi.screen.EmiScreenManager;
 import dev.emi.emi.config.SidebarType;
@@ -171,13 +172,13 @@ public final class RecipeFavoriteActions {
 				added.add(favorite);
 			}
 		}
-		for (EmiIngredient input : aggregate(recipe.getInputs())) {
+		for (EmiIngredient input : aggregate(GtoRecipeInputs.inputs(recipe))) {
 			EmiFavorite favorite = EmiFavorites.addRecipeFavoriteQuiet(input, recipe, Role.INGREDIENT, preserveAmount);
 			if (favorite != null && !containsIdentity(added, favorite)) {
 				added.add(favorite);
 			}
 		}
-		for (EmiIngredient catalyst : aggregate(recipe.getCatalysts())) {
+		for (EmiIngredient catalyst : aggregate(GtoRecipeInputs.catalysts(recipe))) {
 			EmiIngredient single = catalyst.copy().setAmount(1);
 			EmiFavorite favorite = EmiFavorites.addRecipeFavoriteQuiet(single, recipe, Role.CATALYST, true);
 			if (favorite != null && !containsIdentity(added, favorite)) {
@@ -283,7 +284,7 @@ public final class RecipeFavoriteActions {
 			if (!recipe.supportsRecipeTree()) {
 				return;
 			}
-			for (EmiIngredient input : recipe.getInputs()) {
+			for (EmiIngredient input : GtoRecipeInputs.inputs(recipe)) {
 				if (input == null || input.isEmpty() || result.size() >= MAX_TREE_RECIPES) {
 					continue;
 				}

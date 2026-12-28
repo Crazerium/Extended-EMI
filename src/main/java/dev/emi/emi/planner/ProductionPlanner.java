@@ -42,6 +42,7 @@ import dev.emi.emi.planner.compat.PlannerMachineCompatRegistry;
 import dev.emi.emi.forge.EmiForgePlatform;
 import dev.emi.emi.planner.compat.PlannerMachineRule;
 import dev.emi.emi.planner.compat.PlannerMachineRuntimeOverride;
+import dev.emi.emi.platform.forge.GtoRecipeInputs;
 import dev.emi.emi.registry.EmiRecipes;
 import dev.emi.emi.runtime.EmiCraftingToolCompat;
 import dev.emi.emi.runtime.EmiFavorite;
@@ -630,7 +631,7 @@ public final class ProductionPlanner {
 		if (line == null || recipe == null || visited.size() >= MAX_FAVORITE_CHAIN_RECIPES) {
 			return;
 		}
-		for (EmiIngredient input : recipe.getInputs()) {
+		for (EmiIngredient input : GtoRecipeInputs.inputs(recipe)) {
 			if (input == null || input.isEmpty() || visited.size() >= MAX_FAVORITE_CHAIN_RECIPES) {
 				continue;
 			}
@@ -1411,7 +1412,7 @@ public final class ProductionPlanner {
 		}
 		double outputMultiplier = machineSettingOutputMultiplier(entry);
 		Set<EmiStack> startupOnly = new HashSet<>();
-		for (EmiIngredient ingredient : recipe.getInputs()) {
+		for (EmiIngredient ingredient : GtoRecipeInputs.inputs(recipe)) {
 			if (ingredient == null || ingredient.isEmpty()) {
 				continue;
 			}
@@ -1561,7 +1562,7 @@ public final class ProductionPlanner {
 		if (recipe == null || output == null || output.isEmpty()) {
 			return false;
 		}
-		for (EmiIngredient ingredient : recipe.getInputs()) {
+		for (EmiIngredient ingredient : GtoRecipeInputs.inputs(recipe)) {
 			if (ingredient == null || ingredient.isEmpty()) {
 				continue;
 			}
@@ -2818,7 +2819,7 @@ public final class ProductionPlanner {
 
 	private static void addMigrationRecipeFlows(Map<EmiStack, MutableMigrationFlow> flows, EmiRecipe recipe, double rate) {
 		Set<EmiStack> startupOnly = new HashSet<>();
-		for (EmiIngredient ingredient : recipe.getInputs()) {
+		for (EmiIngredient ingredient : GtoRecipeInputs.inputs(recipe)) {
 			if (ingredient == null || ingredient.isEmpty()) {
 				continue;
 			}
@@ -3009,7 +3010,7 @@ public final class ProductionPlanner {
 		}
 		List<String> inputSignatures = new ArrayList<>();
 		List<String> inputLabels = new ArrayList<>();
-		for (EmiIngredient ingredient : recipe.getInputs()) {
+		for (EmiIngredient ingredient : GtoRecipeInputs.inputs(recipe)) {
 			if (ingredient == null || ingredient.isEmpty()) {
 				continue;
 			}
@@ -3954,7 +3955,7 @@ public final class ProductionPlanner {
 				continue;
 			}
 			double concurrency = startupConcurrency(entry, rate);
-			for (EmiIngredient ingredient : recipe.getInputs()) {
+			for (EmiIngredient ingredient : GtoRecipeInputs.inputs(recipe)) {
 				if (ingredient == null || ingredient.isEmpty()) {
 					continue;
 				}
@@ -4126,7 +4127,7 @@ public final class ProductionPlanner {
 			}
 			Map<EmiStack, Double> inputs = new LinkedHashMap<>();
 			Map<EmiStack, Double> outputs = new LinkedHashMap<>();
-			for (EmiIngredient ingredient : recipe.getInputs()) {
+			for (EmiIngredient ingredient : GtoRecipeInputs.inputs(recipe)) {
 				if (ingredient == null || ingredient.isEmpty()) {
 					continue;
 				}

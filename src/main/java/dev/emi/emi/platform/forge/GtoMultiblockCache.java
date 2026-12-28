@@ -24,7 +24,6 @@ public final class GtoMultiblockCache {
 	private GtoMultiblockCache() {
 	}
 
-	// Run on GTOCore's client init worker before either of the two preview caches is read.
 	public static void check() {
 		try {
 			if (!FMLLoader.isProduction() || !hasVersion("gtocore", "0.5.6-beta") || !hasVersion("gtolib", "26.7.4")) {
@@ -76,7 +75,7 @@ public final class GtoMultiblockCache {
 			try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
 				data = input.readNBytes((int) before.size() + 1);
 			}
-			if (data.length != before.size() || isValidResourceLocation(data, parts)) {
+			if (data.length != before.size() || isValid(data, parts)) {
 				return;
 			}
 
@@ -99,7 +98,7 @@ public final class GtoMultiblockCache {
 
 	// GTOLib 26.7.4 writes nested lists of stacks (preview pages) or item IDs (alternative parts).
 	// Decode from memory so disk errors never look like invalid data. Don't allocate lists from untrusted sizes.
-	static boolean isValidResourceLocation(byte[] data, boolean parts) {
+	static boolean isValid(byte[] data, boolean parts) {
 		var input = new DataInputStream(new ByteArrayInputStream(data));
 		try {
 			int groups = readVarInt(input);

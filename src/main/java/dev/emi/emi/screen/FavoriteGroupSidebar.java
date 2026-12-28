@@ -47,6 +47,7 @@ import dev.emi.emi.config.SidebarSide;
 import dev.emi.emi.config.SidebarType;
 import dev.emi.emi.input.EmiInput;
 import dev.emi.emi.planner.PlannerText;
+import dev.emi.emi.platform.forge.GtoRecipeInputs;
 import dev.emi.emi.registry.EmiDragDropHandlers;
 import dev.emi.emi.registry.EmiRecipeFiller;
 import dev.emi.emi.runtime.EmiCraftingToolCompat;
@@ -889,7 +890,7 @@ public final class FavoriteGroupSidebar {
 			if (consumer == recipe || consumer.getId() == null || recipe.getId() == null || consumer.getId().equals(recipe.getId())) {
 				continue;
 			}
-			for (EmiIngredient input : consumer.getInputs()) {
+			for (EmiIngredient input : GtoRecipeInputs.inputs(consumer)) {
 				if (input == null || input.isEmpty()) {
 					continue;
 				}
@@ -1249,7 +1250,7 @@ public final class FavoriteGroupSidebar {
 		if (first == null || second == null) {
 			return false;
 		}
-		for (EmiIngredient a : first.getInputs()) {
+		for (EmiIngredient a : GtoRecipeInputs.inputs(first)) {
 			if (a == null || a.isEmpty()) {
 				continue;
 			}
@@ -1257,7 +1258,7 @@ public final class FavoriteGroupSidebar {
 				if (!isReusable(left)) {
 					continue;
 				}
-				for (EmiIngredient b : second.getInputs()) {
+				for (EmiIngredient b : GtoRecipeInputs.inputs(second)) {
 					if (b == null || b.isEmpty()) {
 						continue;
 					}
@@ -1336,7 +1337,7 @@ public final class FavoriteGroupSidebar {
 		}
 
 		List<EmiIngredient> reusable = new ArrayList<>();
-		for (EmiIngredient ingredient : recipe.getInputs()) {
+		for (EmiIngredient ingredient : GtoRecipeInputs.inputs(recipe)) {
 			if (ingredient != null && !ingredient.isEmpty() && hasReusableOption(ingredient)) {
 				reusable.add(ingredient);
 			}
@@ -2101,7 +2102,7 @@ public final class FavoriteGroupSidebar {
 						|| candidate.getId().equals(other.getId())) {
 					continue;
 				}
-				for (EmiIngredient input : other.getInputs()) {
+				for (EmiIngredient input : GtoRecipeInputs.inputs(other)) {
 					for (EmiStack output : candidate.getOutputs()) {
 						if (accepts(input, output)) {
 							consumed = true;
@@ -2166,7 +2167,7 @@ public final class FavoriteGroupSidebar {
 		if (!visiting.add(recipe.getId())) {
 			return;
 		}
-		for (EmiIngredient input : recipe.getInputs()) {
+		for (EmiIngredient input : GtoRecipeInputs.inputs(recipe)) {
 			EmiRecipe producer = findProducer(recipes, input, recipe);
 			if (producer != null) {
 				visitRecipe(producer, recipes, result, visiting, done);
@@ -2974,7 +2975,7 @@ public final class FavoriteGroupSidebar {
 			}
 			try {
 				Set<ToolInstance> reservedTools = new HashSet<>();
-				for (EmiIngredient input : recipe.getInputs()) {
+				for (EmiIngredient input : GtoRecipeInputs.inputs(recipe)) {
 					if (input == null || input.isEmpty()) {
 						continue;
 					}

@@ -1,57 +1,46 @@
 name: Release
+
 on:
   workflow_dispatch:
+    inputs:
+      notes:
+        description: Release notes (Markdown)
+        required: false
+        type: string
+
+permissions:
+  contents: write
 
 jobs:
-  build:
-    permissions:
-      contents: write
+  release:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Java 21
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-forge-gradle-${{ hashFiles('**/*.gradle', '**/gradle.properties', '**/gradle-wrapper.properties') }}
-          restore-keys: ${{ runner.os }}-gradle
-
-      - name: Get Mod Version
-        id: mod_version
-        run: grep "mod_version" gradle.properties | sed "s/\s//g" >> $GITHUB_OUTPUT
-
-      - name: Get Minecraft Version
-        id: minecraft_version
-        run: grep "minecraft_version" gradle.properties | sed "s/\s//g" >> $GITHUB_OUTPUT
-
-      - name: Get Composite Version
-        id: composite_version
-        run: echo "composite_version=${{ steps.mod_version.outputs.mod_version }}+${{ steps.minecraft_version.outputs.minecraft_version }}" >> $GITHUB_OUTPUT
+          cache: gradle
 
       - name: Build Forge
         env:
-          RELEASE: true
+          RELEASE: 'true'
         run: ./gradlew --no-daemon build
 
-      - name: Publish
-        env:
-          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
-          RELEASE: true
-        run: ./gradlew publish modrinth curseforge -PmavenUrl="${{ secrets.MAVEN_URL }}" -PmavenUsername="${{ secrets.MAVEN_USERNAME }}" -PmavenPassword="${{ secrets.MAVEN_PASSWORD }}"
-
-      - name: Create Forge Release
+      - name: Publish the Forge mod to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION: ${{ steps.composite_version.outputs.composite_version }}
-        run: gh release create "$RELEASE_VERSION" --target "$GITHUB_SHA" --title "EMI $RELEASE_VERSION" --notes-file CHANGELOG.md "build/libs/emi-$RELEASE_VERSION+forge.jar"
+          NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          mod_version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          minecraft_version=$(sed -n 's/^minecraft_version=//p' gradle.properties)
+          version="${mod_version}+${minecraft_version}"
+          jar="build/libs/emi-${version}+forge.jar"
+          test -s "$jar"
+          gh release create "$version" "$jar" --target "$GITHUB_SHA" \
+            --title "Extended EMI $version" \
+            --notes "${NOTES:-GregTech Odyssey 0.5.6 (Normal and Expert) on Minecraft $minecraft_version Forge.}"

@@ -1,13 +1,38 @@
-# EMI
-EMI is a featureful and accessible item and recipe viewer for Minecraft.
+# Extended EMI
 
-## Crazerium fork for GTO 0.5.6
+[![Build](https://github.com/Crazerium/Extended-EMI/actions/workflows/build.yml/badge.svg?branch=crazerium-1.20.1)](https://github.com/Crazerium/Extended-EMI/actions/workflows/build.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-This branch targets **GregTech Odyssey 0.5.6 for Minecraft 1.20.1 (Forge)**. No server-specific UI mod is required. For the actively maintained GTO edition, see [GregTech-Odyssey/EMI-gto](https://github.com/GregTech-Odyssey/EMI-gto). Install only one EMI build per instance.
+Extended EMI is Crazerium’s independent fork of [EMI](https://github.com/emilyploszaj/emi) for **GregTech Odyssey 0.5.6** on **Minecraft 1.20.1 Forge**. It builds on the [GTO fork](https://github.com/GregTech-Odyssey/emi) and supports both Normal and Expert with the same JAR.
 
-The fork includes grouped bookmarks, the production planner, workbench autocrafting, and GTO / AE2 recipe transfer fixes. Click **?** beside the bookmark controls to open the in-game guide. With a workbench open, hover the group handle and use **Shift + C** to craft the full order or **Ctrl + Shift + C** to craft missing items.
+For the current GregTech Odyssey modpack, see [EMI-gto](https://github.com/GregTech-Odyssey/EMI-gto).
 
-For a bug report, include the EMI build, GTO edition (Normal or Expert), recipe ID, and whether the problem occurred in singleplayer or on a server.
+## Install
+
+Download the Forge mod from [Releases](https://github.com/Crazerium/Extended-EMI/releases) or [build it locally](#build-and-run). Replace the previous EMI JAR in `mods/`. Install only one EMI build per instance. The `-api.jar` and `-sources.jar` files are for developers.
+
+## Workbench autocrafting
+
+Open a crafting table and click **?** next to your bookmarks. The interactive guide walks you through crafting two ULV motors and using a saved motor recipe to make a conveyor. Both lessons use materials from your inventory.
+
+| Action | Control |
+| --- | --- |
+| Remember a component recipe for future recipe trees | Click the heart on the recipe |
+| Save the recipe tree as a bookmark group | Ctrl + left-click the recipe’s **+** |
+| Enable the crafting chain | Right-click the four dots on the group |
+| Review materials and shortages | Hover over the group handle |
+| Craft the full order | Hover over the group and press **Shift + C** |
+| Craft only what is missing | Hover over the group and press **Ctrl + Shift + C** |
+
+## Planning and AE2
+
+Use the production planner to break down a recipe into materials and intermediate steps. When a GregTech ingredient has several alternatives, your choice in the recipe tree carries over to AE2 pattern encoding.
+
+For GTO recipes with reusable catalysts such as lenses, click **+** to leave catalysts out of the pattern. **Shift + click** includes them as items. **Ctrl + click** uses a virtual item provider for the catalysts.
+
+## Reporting issues
+
+[Open an issue](https://github.com/Crazerium/Extended-EMI/issues/new/choose) with your EMI version, GTO edition (Normal or Expert), steps to reproduce, and whether you were playing in singleplayer or on a server. For recipe issues, include the recipe ID and the item you selected.
 
 ## Build and run
 
@@ -27,11 +52,11 @@ JEI is optional at runtime; install the matching Forge JEI jar in `run/mods` to 
 
 ## Developers
 
-Add the repository and Forge dependency to your `build.gradle`:
+Run `./gradlew publishToMavenLocal` from this checkout to use the fork in another ForgeGradle project. In that project, add the local repository and these dependencies.
 
 ```gradle
 repositories {
-    maven { url = "https://maven.terraformersmc.com/" }
+    mavenLocal()
 }
 
 dependencies {
@@ -40,7 +65,7 @@ dependencies {
 }
 ```
 
-`emi_version` is the Maven version, for example `1.1.24-crazer.1+1.20.1` for a release or `1.1.24-crazer.1-SNAPSHOT+1.20.1` for a development build. Publish this branch to your Maven repository before consuming its custom version.
+`emi_version` is the Maven version, for example `1.1.24-crazer.15+1.20.1` for a release or `1.1.24-crazer.15-SNAPSHOT+1.20.1` for a development build. The development version is the default. Set `RELEASE=true` in your environment for a release build.
 
 Enable Mixin refmap remapping in your ForgeGradle client run:
 

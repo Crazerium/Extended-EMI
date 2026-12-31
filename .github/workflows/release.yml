@@ -1,6 +1,9 @@
 name: Release
 
 on:
+  push:
+    paths:
+      - .github/workflows/release.yml
   workflow_dispatch:
     inputs:
       notes:
@@ -9,11 +12,13 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.mod.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,10 +35,8 @@ jobs:
           RELEASE: 'true'
         run: ./gradlew --no-daemon build
 
-      - name: Publish the Forge mod to GitHub Releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NOTES: ${{ inputs.notes }}
+      - name: Verify the release JAR
+        id: mod
         run: |
           set -euo pipefail
           mod_version=$(sed -n 's/^mod_version=//p' gradle.properties)
@@ -41,6 +44,34 @@ jobs:
           version="${mod_version}+${minecraft_version}"
           jar="build/libs/emi-${version}+forge.jar"
           test -s "$jar"
-          gh release create "$version" "$jar" --target "$GITHUB_SHA" \
-            --title "Extended EMI $version" \
-            --notes "${NOTES:-GregTech Odyssey 0.5.6 (Normal and Expert) on Minecraft $minecraft_version Forge.}"
+          jar tf "$jar" | grep -Fx 'META-INF/mods.toml'
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "jar=$jar" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Extended-EMI-Forge
+          path: ${{ steps.mod.outputs.jar }}
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Extended-EMI-Forge
+
+      - name: Publish to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          gh release create "$VERSION" "emi-${VERSION}+forge.jar" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Extended EMI $VERSION" \
+            --notes "${NOTES:-GregTech Odyssey 0.5.6 (Normal and Expert) on Minecraft 1.20.1 Forge.}"
